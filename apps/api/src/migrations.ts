@@ -7,6 +7,9 @@ export async function ensureDatabaseSchema() {
   await ensureFeedbackSchema();
   await ensureWorkflowAuditSchema();
   await ensureContentAssetLibrarySchema();
+  await ensureCreativeGraphSchema();
+  await ensureEvaluationReportsSchema();
+  await ensureImprovementPlansSchema();
 }
 
 async function ensureAssetStatusSchema() {
@@ -318,4 +321,99 @@ async function ensureContentAssetLibrarySchema() {
   await query("create index if not exists idx_content_usages_project_id on content_usages(project_id)");
   await query("create index if not exists idx_content_usages_content_item_id on content_usages(content_item_id)");
   await query("create index if not exists idx_content_usages_target on content_usages(target_type, target_id)");
+}
+
+async function ensureCreativeGraphSchema() {
+  await query(`
+    create table if not exists creative_graph_edges (
+      id uuid primary key default gen_random_uuid(),
+      project_id uuid not null references projects(id) on delete cascade,
+      source_type text not null,
+      source_id text not null,
+      target_type text not null,
+      target_id text not null,
+      relation_type text not null,
+      confidence numeric(4,3) not null default 1,
+      metadata jsonb not null default '{}'::jsonb,
+      created_by text not null default 'system',
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    )
+  `);
+
+  await query(`
+    create unique index if not exists idx_creative_graph_edges_unique
+      on creative_graph_edges(project_id, source_type, source_id, target_type, target_id, relation_type)
+  `);
+  await query("create index if not exists idx_creative_graph_edges_project_id on creative_graph_edges(project_id)");
+  await query("create index if not exists idx_creative_graph_edges_source on creative_graph_edges(source_type, source_id)");
+  await query("create index if not exists idx_creative_graph_edges_target on creative_graph_edges(target_type, target_id)");
+  await query("create index if not exists idx_creative_graph_edges_relation on creative_graph_edges(relation_type)");
+}
+
+async function ensureEvaluationReportsSchema() {
+  await query(`
+    create table if not exists evaluation_reports (
+      id uuid primary key default gen_random_uuid(),
+      project_id uuid not null references projects(id) on delete cascade,
+      asset_id uuid references assets(id) on delete set null,
+      generation_job_id uuid references generation_jobs(id) on delete set null,
+      prompt_artifact_id uuid references prompt_artifacts(id) on delete set null,
+      evaluator_provider text not null default 'mock',
+      evaluator_model text not null default 'mock-evaluator-v1',
+      status text not null default 'completed' check (status in ('completed', 'failed')),
+      score_overall numeric(5,2) not null default 0,
+      scores jsonb not null default '{}'::jsonb,
+      problem_tags jsonb not null default '[]'::jsonb,
+      strengths jsonb not null default '[]'::jsonb,
+      issues jsonb not null default '[]'::jsonb,
+      improvement_suggestions jsonb not null default '[]'::jsonb,
+      recommended_strategy text not null default 'none' check (
+        recommended_strategy in ('none', 'retry_same_prompt', 'revise_prompt', 'new_variation', 'manual_review')
+      ),
+      metadata jsonb not null default '{}'::jsonb,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now(),
+      check (asset_id is not null or generation_job_id is not null or prompt_artifact_id is not null)
+    )
+  `);
+
+  await query("create index if not exists idx_evaluation_reports_project_id on evaluation_reports(project_id)");
+  await query("create index if not exists idx_evaluation_reports_asset_id on evaluation_reports(asset_id)");
+  await query("create index if not exists idx_evaluation_reports_generation_job_id on evaluation_reports(generation_job_id)");
+  await query("create index if not exists idx_evaluation_reports_prompt_artifact_id on evaluation_reports(prompt_artifact_id)");
+  await query("create index if not exists idx_evaluation_reports_status on evaluation_reports(status)");
+}
+
+async function ensureImprovementPlansSchema() {
+  await query(`
+    create table if not exists improvement_plans (
+      id uuid primary key default gen_random_uuid(),
+      project_id uuid not null references projects(id) on delete cascade,
+      evaluation_report_id uuid not null references evaluation_reports(id) on delete cascade,
+      asset_id uuid references assets(id) on delete set null,
+      generation_job_id uuid references generation_jobs(id) on delete set null,
+      prompt_artifact_id uuid references prompt_artifacts(id) on delete set null,
+      status text not null default 'draft' check (status in ('draft', 'applied', 'rejected')),
+      title text not null,
+      summary text not null default '',
+      strategy text not null default 'revise_prompt' check (
+        strategy in ('none', 'retry_same_prompt', 'revise_prompt', 'new_variation', 'manual_review')
+      ),
+      problem_tags jsonb not null default '[]'::jsonb,
+      prompt_delta jsonb not null default '{}'::jsonb,
+      matrix_delta jsonb not null default '{}'::jsonb,
+      applied_prompt_artifact_id uuid references prompt_artifacts(id) on delete set null,
+      metadata jsonb not null default '{}'::jsonb,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now(),
+      applied_at timestamptz
+    )
+  `);
+
+  await query("create index if not exists idx_improvement_plans_project_id on improvement_plans(project_id)");
+  await query("create index if not exists idx_improvement_plans_evaluation_report_id on improvement_plans(evaluation_report_id)");
+  await query("create index if not exists idx_improvement_plans_asset_id on improvement_plans(asset_id)");
+  await query("create index if not exists idx_improvement_plans_prompt_artifact_id on improvement_plans(prompt_artifact_id)");
+  await query("create index if not exists idx_improvement_plans_status on improvement_plans(status)");
 }

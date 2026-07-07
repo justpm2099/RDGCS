@@ -11,6 +11,8 @@ import {
 import { formatLatency, formatPercent } from "../features/queue/mappers";
 import type {
   AssetDto,
+  CreativeGraphEdgeDto,
+  CreativeGraphProjectionDto,
   GenerationJobDto,
   ObservabilitySummaryDto,
   ProjectDto,
@@ -24,6 +26,8 @@ export function DashboardView(props: WorkbenchViewProps) {
   const [projectListStatus, setProjectListStatus] = useState("正在读取最近项目...");
   const [observability, setObservability] = useState<ObservabilitySummaryDto | null>(null);
   const [observabilityStatus, setObservabilityStatus] = useState("正在读取观测摘要...");
+  const [creativeGraph, setCreativeGraph] = useState<CreativeGraphProjectionDto | null>(null);
+  const [creativeGraphStatus, setCreativeGraphStatus] = useState("等待项目加载...");
   const recentAssets = useMemo(
     () =>
       props.assetGallery
@@ -85,6 +89,34 @@ export function DashboardView(props: WorkbenchViewProps) {
       cancelled = true;
     };
   }, [props.project?.id, props.generationJobs.length]);
+
+  useEffect(() => {
+    if (!props.project) {
+      setCreativeGraph(null);
+      setCreativeGraphStatus("等待项目加载...");
+      return;
+    }
+    let cancelled = false;
+    setCreativeGraphStatus("正在读取创作脉络...");
+    getJson<CreativeGraphProjectionDto>(`/api/projects/${props.project.id}/creative-graph`)
+      .then((response) => {
+        if (cancelled) return;
+        setCreativeGraph(response);
+        setCreativeGraphStatus(response.summary.edgeCount > 0 ? "创作脉络已加载" : "暂无创作关系记录");
+      })
+      .catch((error) => {
+        if (!cancelled) setCreativeGraphStatus(error instanceof Error ? error.message : "创作脉络读取失败");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    props.project?.id,
+    props.promptHistory.length,
+    props.assetGallery.length,
+    props.generationJobs.length,
+    props.queueSummary?.lastActivityAt
+  ]);
 
   return (
     <div className="view-stack">
@@ -189,6 +221,8 @@ export function DashboardView(props: WorkbenchViewProps) {
             <RecentPromptPanel prompts={recentPrompts} currentPromptId={props.promptArtifact?.id} onSelect={props.setPromptArtifact} />
           </div>
 
+          <CreativeGraphDashboardPanel graph={creativeGraph} status={creativeGraphStatus} />
+
           <ObservabilityPanel summary={observability} status={observabilityStatus} onOpenQueue={() => props.setActiveView("queue")} />
 
           <section className="panel">
@@ -218,6 +252,173 @@ export function DashboardView(props: WorkbenchViewProps) {
         <pre>{JSON.stringify(props.preview, null, 2)}</pre>
       </details>
     </div>
+  );
+}
+
+function CreativeGraphDashboardPanel(props: { graph: CreativeGraphProjectionDto | null; status: string }) {
+  const graph = props.graph;
+  const recentEdges = graph?.summary.recentEdges.slice(0, 8) ?? [];
+  return (
+    <section className="panel">
+      <PageHeader title="创作脉络" description="从创作设定、Prompt、生成任务、资产、审稿到改稿方案的关系摘要。" />
+      <div className="dashboard-metrics">
+        <MetricCard label="节点" value={String(graph?.summary.nodeCount ?? "-")} detail={props.status} />
+        <MetricCard label="关系" value={String(graph?.summary.edgeCount ?? "-")} detail="Creative Graph edges" />
+        <MetricCard label="Prompt" value={String(graph?.summary.nodesByType.prompt_artifact ?? 0)} detail="生产包与版本" />
+        <MetricCard label="资产" value={String(graph?.summary.nodesByType.asset ?? 0)} detail="生成结果" />
+        <MetricCard label="审稿" value={String(graph?.summary.nodesByType.evaluation_report ?? 0)} detail="AI 评价报告" />
+        <MetricCard label="改稿方案" value={String(graph?.summary.nodesByType.improvement_plan ?? 0)} detail="可应用计划" />
+      </div>
+      <div className="dashboard-section-grid">
+        <GraphRelationSummary edgesByRelation={graph?.summary.edgesByRelation ?? {}} />
+        <GraphRecentEdges edges={recentEdges} />
+      </div>
+      <CreativeGraphTimeline graph={graph} />
+    </section>
+  );
+}
+
+type TimelineFilter = "all" | "prompt" | "job" | "asset" | "review" | "improve";
+
+type TimelineEvent = {
+  id: string;
+  at: string;
+  filter: TimelineFilter;
+  title: string;
+  detail: string;
+  relation: string;
+  sourceType: string;
+  sourceId: string;
+  targetType: string;
+  targetId: string;
+};
+
+function CreativeGraphTimeline(props: { graph: CreativeGraphProjectionDto | null }) {
+  const [filter, setFilter] = useState<TimelineFilter>("all");
+  const events = useMemo(() => buildTimelineEvents(props.graph), [props.graph]);
+  const visibleEvents = useMemo(
+    () => events.filter((event) => filter === "all" || event.filter === filter).slice(0, 40),
+    [events, filter]
+  );
+  const groups = useMemo(() => groupTimelineEvents(visibleEvents), [visibleEvents]);
+  const latest = events[0]?.at ?? null;
+  const filterItems: Array<{ id: TimelineFilter; label: string; count: number }> = [
+    { id: "all", label: "全部", count: events.length },
+    { id: "prompt", label: "Prompt", count: events.filter((event) => event.filter === "prompt").length },
+    { id: "job", label: "任务", count: events.filter((event) => event.filter === "job").length },
+    { id: "asset", label: "资产", count: events.filter((event) => event.filter === "asset").length },
+    { id: "review", label: "审稿", count: events.filter((event) => event.filter === "review").length },
+    { id: "improve", label: "改稿", count: events.filter((event) => event.filter === "improve").length }
+  ];
+
+  return (
+    <div className="creative-timeline-panel">
+      <div className="creative-timeline-head">
+        <div>
+          <span>项目时间线</span>
+          <strong>Creative Timeline</strong>
+          <p>{latest ? `最新事件 ${formatDateTime(latest)}` : "暂无可展示的创作事件"}</p>
+        </div>
+        <div className="creative-timeline-filters" aria-label="时间线筛选">
+          {filterItems.map((item) => (
+            <button
+              className={filter === item.id ? "active" : ""}
+              key={item.id}
+              type="button"
+              onClick={() => setFilter(item.id)}
+            >
+              <span>{item.label}</span>
+              <strong>{item.count}</strong>
+            </button>
+          ))}
+        </div>
+      </div>
+      {groups.length > 0 ? (
+        <div className="creative-timeline-groups">
+          {groups.map((group) => (
+            <div className="creative-timeline-group" key={group.date}>
+              <time>{group.date}</time>
+              <div className="creative-timeline-list">
+                {group.items.map((event) => (
+                  <CreativeTimelineRow event={event} key={event.id} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState title="暂无时间线事件" description="生成 Prompt、任务、资产、审稿或改稿方案后会自动形成项目时间线。" />
+      )}
+    </div>
+  );
+}
+
+function CreativeTimelineRow(props: { event: TimelineEvent }) {
+  return (
+    <article className={`creative-timeline-row ${props.event.filter}`}>
+      <div className="creative-timeline-dot" aria-hidden="true" />
+      <div>
+        <div className="creative-timeline-row-head">
+          <strong>{props.event.title}</strong>
+          <span>{formatDateTime(props.event.at)}</span>
+        </div>
+        <p>{props.event.detail}</p>
+        <small>
+          {graphNodeTypeLabel(props.event.sourceType)} {shortId(props.event.sourceId)} {"->"} {graphNodeTypeLabel(props.event.targetType)}{" "}
+          {shortId(props.event.targetId)}
+        </small>
+      </div>
+    </article>
+  );
+}
+
+function GraphRelationSummary(props: { edgesByRelation: Record<string, number> }) {
+  const items = Object.entries(props.edgesByRelation)
+    .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+    .slice(0, 8);
+  return (
+    <article className="library-card">
+      <span>关系类型</span>
+      <strong>Graph Relations</strong>
+      {items.length > 0 ? (
+        <div className="asset-detail-list">
+          {items.map(([relation, count]) => (
+            <div key={relation}>
+              <span>{graphRelationLabel(relation)}</span>
+              <strong>{count}</strong>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p>暂无关系记录。</p>
+      )}
+    </article>
+  );
+}
+
+function GraphRecentEdges(props: { edges: CreativeGraphEdgeDto[] }) {
+  return (
+    <article className="library-card">
+      <span>最近关系</span>
+      <strong>Recent Creative Flow</strong>
+      {props.edges.length > 0 ? (
+        <div className="queue-list compact">
+          {props.edges.map((edge) => (
+            <div className="queue-row" key={edge.id}>
+              <div>
+                <strong>{graphRelationLabel(edge.relationType)}</strong>
+                <p>
+                  {graphNodeTypeLabel(edge.sourceType)} {"->"} {graphNodeTypeLabel(edge.targetType)}
+                </p>
+              </div>
+              <code>{shortId(edge.targetId)}</code>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p>生成、审稿或改稿后会在这里出现关系记录。</p>
+      )}
+    </article>
   );
 }
 
@@ -414,6 +615,127 @@ function RecentProjectsPanel(props: {
       ))}
     </div>
   );
+}
+
+function buildTimelineEvents(graph: CreativeGraphProjectionDto | null): TimelineEvent[] {
+  if (!graph) return [];
+  const nodeMap = new Map(graph.nodes.map((node) => [`${node.type}:${node.id}`, node]));
+  return graph.edges
+    .map((edge): TimelineEvent => {
+      const source = nodeMap.get(`${edge.sourceType}:${edge.sourceId}`);
+      const target = nodeMap.get(`${edge.targetType}:${edge.targetId}`);
+      const sourceLabel = source?.label ?? graphNodeTypeLabel(edge.sourceType);
+      const targetLabel = target?.label ?? graphNodeTypeLabel(edge.targetType);
+      return {
+        id: edge.id,
+        at: edge.updatedAt || edge.createdAt,
+        filter: timelineFilterForEdge(edge),
+        title: timelineTitle(edge),
+        detail: timelineDetail(edge, sourceLabel, targetLabel),
+        relation: edge.relationType,
+        sourceType: edge.sourceType,
+        sourceId: edge.sourceId,
+        targetType: edge.targetType,
+        targetId: edge.targetId
+      };
+    })
+    .sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
+}
+
+function groupTimelineEvents(events: TimelineEvent[]) {
+  const groups: Array<{ date: string; items: TimelineEvent[] }> = [];
+  for (const event of events) {
+    const date = formatTimelineDate(event.at);
+    const last = groups[groups.length - 1];
+    if (last?.date === date) {
+      last.items.push(event);
+    } else {
+      groups.push({ date, items: [event] });
+    }
+  }
+  return groups;
+}
+
+function timelineFilterForEdge(edge: CreativeGraphEdgeDto): TimelineFilter {
+  const types = new Set([edge.sourceType, edge.targetType]);
+  if (types.has("improvement_plan") || edge.relationType === "improves") return "improve";
+  if (types.has("evaluation_report") || types.has("feedback_item") || edge.relationType === "reviewed_by") return "review";
+  if (types.has("asset") || edge.relationType === "produced_asset") return "asset";
+  if (types.has("generation_job") || types.has("generation_batch") || edge.relationType === "generated_by") return "job";
+  if (types.has("prompt_artifact") || edge.relationType === "compiled_from" || edge.relationType === "derived_from") return "prompt";
+  return "all";
+}
+
+function timelineTitle(edge: CreativeGraphEdgeDto) {
+  if (edge.relationType === "compiled_from") return "Prompt 已编译";
+  if (edge.relationType === "derived_from") return "版本已派生";
+  if (edge.relationType === "generated_by") return edge.targetType === "generation_job" ? "任务已入队" : "Batch 已创建";
+  if (edge.relationType === "belongs_to_batch") return "任务加入 Batch";
+  if (edge.relationType === "produced_asset") return "资产已产出";
+  if (edge.relationType === "reviewed_by") return edge.targetType === "evaluation_report" ? "AI 审稿完成" : "反馈已记录";
+  if (edge.relationType === "improves") return "改稿链路更新";
+  if (edge.relationType === "supersedes") return "版本已替代";
+  if (edge.relationType === "uses_content_item") return "素材已引用";
+  return graphRelationLabel(edge.relationType);
+}
+
+function timelineDetail(edge: CreativeGraphEdgeDto, sourceLabel: string, targetLabel: string) {
+  if (edge.relationType === "compiled_from") return `${targetLabel} 由 ${sourceLabel} 编译生成。`;
+  if (edge.relationType === "derived_from") return `${targetLabel} 从 ${sourceLabel} 派生。`;
+  if (edge.relationType === "generated_by") return `${sourceLabel} 发起 ${targetLabel}。`;
+  if (edge.relationType === "belongs_to_batch") return `${targetLabel} 归入 ${sourceLabel}。`;
+  if (edge.relationType === "produced_asset") return `${targetLabel} 由 ${sourceLabel} 产出。`;
+  if (edge.relationType === "reviewed_by") return `${targetLabel} 评价或反馈了 ${sourceLabel}。`;
+  if (edge.relationType === "improves") return `${sourceLabel} 改进 ${targetLabel}。`;
+  if (edge.relationType === "supersedes") return `${targetLabel} 替代 ${sourceLabel}。`;
+  if (edge.relationType === "uses_content_item") return `${targetLabel} 使用素材 ${sourceLabel}。`;
+  return `${graphNodeTypeLabel(edge.sourceType)} 到 ${graphNodeTypeLabel(edge.targetType)} 的关系：${graphRelationLabel(edge.relationType)}。`;
+}
+
+function formatTimelineDate(value: string) {
+  const timestamp = Date.parse(value);
+  if (Number.isNaN(timestamp)) return "未知日期";
+  return new Intl.DateTimeFormat("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short"
+  }).format(new Date(timestamp));
+}
+
+function graphRelationLabel(relation: string) {
+  const labels: Record<string, string> = {
+    compiled_from: "编译自",
+    derived_from: "派生自",
+    generated_by: "生成任务",
+    produced_asset: "产出资产",
+    reviewed_by: "审稿/反馈",
+    improves: "改进",
+    supersedes: "替代版本",
+    belongs_to_batch: "属于批次",
+    uses_content_item: "使用素材"
+  };
+  return labels[relation] ?? relation;
+}
+
+function graphNodeTypeLabel(type: string) {
+  const labels: Record<string, string> = {
+    tag_set: "标签集",
+    prompt_artifact: "Prompt",
+    generation_batch: "生成批次",
+    generation_job: "生成任务",
+    asset: "资产",
+    feedback_item: "用户反馈",
+    evaluation_report: "AI 审稿",
+    improvement_plan: "改稿方案",
+    character_version: "角色版本",
+    content_item: "素材",
+    creative_detail_matrix: "细节矩阵"
+  };
+  return labels[type] ?? type;
+}
+
+function shortId(id: string) {
+  return id.length > 12 ? `${id.slice(0, 8)}...` : id;
 }
 
 function buildNextStep(props: WorkbenchViewProps): {

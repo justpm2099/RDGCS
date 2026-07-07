@@ -170,6 +170,98 @@ export type FeedbackDto = {
   updatedAt: string;
 };
 
+export type EvaluationScoresDto = {
+  briefAlignment: number;
+  visualQuality: number;
+  characterConsistency: number;
+  narrativeClarity: number;
+  promptAdherence: number;
+  commercialUsability: number;
+};
+
+export type EvaluationReportDto = {
+  id: string;
+  projectId: string;
+  assetId: string | null;
+  generationJobId: string | null;
+  promptArtifactId: string | null;
+  evaluatorProvider: string;
+  evaluatorModel: string;
+  status: "completed" | "failed";
+  scoreOverall: number;
+  scores: EvaluationScoresDto;
+  problemTags: string[];
+  strengths: string[];
+  issues: string[];
+  improvementSuggestions: string[];
+  recommendedStrategy: FeedbackRegenerateStrategy;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ImprovementPlanDto = {
+  id: string;
+  projectId: string;
+  evaluationReportId: string;
+  assetId: string | null;
+  generationJobId: string | null;
+  promptArtifactId: string | null;
+  status: "draft" | "applied" | "rejected";
+  title: string;
+  summary: string;
+  strategy: FeedbackRegenerateStrategy;
+  problemTags: string[];
+  promptDelta: {
+    positiveAdditions: string[];
+    negativeAdditions: string[];
+    editSummary: string;
+  };
+  matrixDelta: Record<string, unknown>;
+  appliedPromptArtifactId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+  appliedAt: string | null;
+};
+
+export type CreativeGraphEdgeDto = {
+  id: string;
+  projectId: string;
+  sourceType: string;
+  sourceId: string;
+  targetType: string;
+  targetId: string;
+  relationType: string;
+  confidence: number;
+  metadata: Record<string, unknown>;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreativeGraphNodeDto = {
+  id: string;
+  type: string;
+  label: string;
+  incoming: number;
+  outgoing: number;
+  metadata: Record<string, unknown>;
+};
+
+export type CreativeGraphProjectionDto = {
+  projectId: string;
+  nodes: CreativeGraphNodeDto[];
+  edges: CreativeGraphEdgeDto[];
+  summary: {
+    nodeCount: number;
+    edgeCount: number;
+    nodesByType: Record<string, number>;
+    edgesByRelation: Record<string, number>;
+    recentEdges: CreativeGraphEdgeDto[];
+  };
+};
+
 export type GenerationJobDto = {
   id: string;
   projectId?: string;

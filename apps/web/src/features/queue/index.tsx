@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { getJson } from "../../api/http";
+import { CreativeLineagePanel } from "../../components/CreativeLineagePanel";
 import { Button, Drawer, EmptyState, PageHeader, StatusBadge } from "../../components/ui";
 import { FeedbackPanel } from "../feedback/FeedbackPanel";
 import type {
@@ -359,6 +360,14 @@ function JobDetailDrawer(props: {
               {detail?.promptPreview ?? "当前历史中暂无 Prompt 内容。"}
             </pre>
           </section>
+
+          <CreativeLineagePanel
+            projectId={job.projectId}
+            focus={{ id: job.id, type: "generation_job", label: `任务 ${jobStatusLabel(job.status)}` }}
+            title="任务来源链路"
+            emptyDescription="任务入队、资产产出、审稿或改稿后，会显示当前任务的上下游关系。"
+            className="panel-detail-section"
+          />
 
           <section className="panel-detail-section">
             <h3>Assets · {props.assets.length}</h3>

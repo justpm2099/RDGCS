@@ -5,6 +5,7 @@ import { cors } from "hono/cors";
 import {
   AiCenterAssistantRequestSchema,
   ApplyPromptTemplateRequestSchema,
+  ApplyImprovementPlanRequestSchema,
   ApplyTagTemplateRequestSchema,
   CompileShortDramaRequestSchema,
   CompileVideoPromptRequestSchema,
@@ -18,7 +19,9 @@ import {
   CreateContentItemRequestSchema,
   CreateContentPackRequestSchema,
   CreateContentUsageRequestSchema,
+  CreateEvaluationReportRequestSchema,
   CreateFeedbackRequestSchema,
+  CreateImprovementPlanRequestSchema,
   CreatePromptTemplateRequestSchema,
   CreateProjectIntentSessionRequestSchema,
   CreateProjectRequestSchema,
@@ -37,6 +40,7 @@ import {
   makeMockIntentAnalysis,
   QueueImageGenerationRequestSchema,
   QueueVideoGenerationRequestSchema,
+  RegenerateImprovementPlanRequestSchema,
   RefineImagePromptRequestSchema,
   RollbackImagePromptRequestSchema,
   UpdateCharacterRequestSchema,
@@ -48,7 +52,7 @@ import {
   UpdateTagTemplateRequestSchema,
   UpdateTagSetRequestSchema
 } from "@rdgcs/core";
-import type { ComicCharacterLock } from "@rdgcs/core";
+import type { ComicCharacterLock, GenerateImageRequest } from "@rdgcs/core";
 import { resolveAiRoute } from "./ai-center/config";
 import {
   buildAiCenterCatalog,
@@ -69,10 +73,13 @@ import {
   cancelGenerationJob,
   cleanupSmokePendingJobs,
   confirmAsset,
+  applyImprovementPlan,
   createCharacter,
   createContentItem,
   createContentPack,
   createContentUsage,
+  createMockAssetEvaluationReport,
+  createImprovementPlanFromEvaluation,
   createGenerationBatch,
   createFeedbackItem,
   createGenericPromptArtifact,
@@ -89,8 +96,10 @@ import {
   getCharacterVersion,
   getContentItem,
   getContentPack,
+  getCreativeGraphProjection,
   getGenerationBatch,
   getGenerationJob,
+  getImprovementPlan,
   getObservabilitySummary,
   getProjectQueueSummary,
   getProjectFeedbackSummary,
@@ -114,12 +123,16 @@ import {
   listContentPacks,
   listContentUsages,
   listDeletedAssetsForPurge,
+  listAssetEvaluationReports,
+  listAssetImprovementPlans,
   listPromptArtifacts,
+  listProjectEvaluationReports,
   listProductionGenerationJobs,
   listProjects,
   listTagSets,
   listWorkflowRuns,
   markAssetObjectPurged,
+  markImprovementPlanRegeneration,
   pauseGenerationBatch,
   requeueGenerationJob,
   refreshGenerationBatchStats,
@@ -241,6 +254,15 @@ app.get("/api/projects/:projectId", async (c) => {
   try {
     const project = await getProject(c.req.param("projectId"));
     return c.json(project);
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.get("/api/projects/:projectId/creative-graph", async (c) => {
+  try {
+    const graph = await getCreativeGraphProjection(c.req.param("projectId"));
+    return c.json(graph);
   } catch (error) {
     return handleRouteError(c, error);
   }
@@ -550,6 +572,142 @@ app.post("/api/projects/:projectId/feedback", async (c) => {
       metadata: parsed.metadata
     });
     return c.json({ feedback }, 201);
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.get("/api/projects/:projectId/evaluations", async (c) => {
+  try {
+    const items = await listProjectEvaluationReports(c.req.param("projectId"));
+    return c.json({ items });
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.get("/api/assets/:assetId/evaluations", async (c) => {
+  try {
+    const items = await listAssetEvaluationReports(c.req.param("assetId"));
+    return c.json({ items });
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.get("/api/assets/:assetId/improvement-plans", async (c) => {
+  try {
+    const items = await listAssetImprovementPlans(c.req.param("assetId"));
+    return c.json({ items });
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.post("/api/assets/:assetId/evaluate", async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const parsed = CreateEvaluationReportRequestSchema.parse(body);
+    const evaluationReport = await createMockAssetEvaluationReport({
+      assetId: c.req.param("assetId"),
+      metadata: parsed.metadata
+    });
+    return c.json({ evaluationReport }, 201);
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.post("/api/evaluation-reports/:evaluationReportId/improvement-plan", async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const parsed = CreateImprovementPlanRequestSchema.parse(body);
+    const improvementPlan = await createImprovementPlanFromEvaluation({
+      evaluationReportId: c.req.param("evaluationReportId"),
+      metadata: parsed.metadata
+    });
+    return c.json({ improvementPlan }, 201);
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.get("/api/improvement-plans/:improvementPlanId", async (c) => {
+  try {
+    const improvementPlan = await getImprovementPlan(c.req.param("improvementPlanId"));
+    return c.json({ improvementPlan });
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.post("/api/improvement-plans/:improvementPlanId/apply", async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const parsed = ApplyImprovementPlanRequestSchema.parse(body);
+    const result = await applyImprovementPlan(c.req.param("improvementPlanId"), parsed);
+    return c.json(result);
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.post("/api/improvement-plans/:improvementPlanId/regenerate", async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const parsed = RegenerateImprovementPlanRequestSchema.parse(body);
+    const plan = await getImprovementPlan(c.req.param("improvementPlanId"));
+    const applied =
+      plan.status === "applied" && plan.appliedPromptArtifactId
+        ? { improvementPlan: plan, promptArtifact: await getPromptArtifact(plan.appliedPromptArtifactId) }
+        : await applyImprovementPlan(plan.id, {
+            applyPromptDelta: true,
+            applyMatrixDelta: true,
+            metadata: {
+              source: "improvement_plan_regenerate_auto_apply"
+            }
+          });
+
+    if (!applied.promptArtifact) {
+      return jsonError(c, 400, "invalid_request", "Improvement plan does not have an applied prompt artifact.");
+    }
+
+    const sourceJob = applied.improvementPlan.generationJobId
+      ? await getGenerationJob(applied.improvementPlan.generationJobId)
+      : null;
+    const baseRequest = readQueuedImageGenerationRequest(sourceJob?.requestPayload);
+    const generationJob = await enqueueImageGenerationJob({
+      projectId: applied.improvementPlan.projectId,
+      priority: parsed.priority,
+      scheduledAt: parsed.scheduledAt,
+      maxAttempts: parsed.maxAttempts,
+      request: {
+        promptArtifactId: applied.promptArtifact.id,
+        route: parsed.route ?? baseRequest.route ?? "image",
+        mode: parsed.mode ?? baseRequest.mode ?? "standard",
+        size: parsed.size ?? baseRequest.size,
+        quality: parsed.quality ?? baseRequest.quality,
+        background: parsed.background ?? baseRequest.background,
+        format: parsed.format ?? baseRequest.format
+      }
+    });
+    const improvementPlan = await markImprovementPlanRegeneration({
+      improvementPlanId: applied.improvementPlan.id,
+      generationJobId: generationJob.id,
+      metadata: parsed.metadata
+    });
+
+    return c.json(
+      {
+        improvementPlan,
+        promptArtifact: applied.promptArtifact,
+        generationJob,
+        assets: [],
+        pollingUrl: `/api/generation-jobs/${generationJob.id}`,
+        estimatedReadyAt: generationJob.estimatedReadyAt
+      },
+      202
+    );
   } catch (error) {
     return handleRouteError(c, error);
   }
@@ -2114,6 +2272,23 @@ function readNumberOption(
   const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
   if (!Number.isFinite(parsed)) return input.fallback;
   return Math.min(input.max, Math.max(input.min, Math.floor(parsed)));
+}
+
+function readQueuedImageGenerationRequest(payload: unknown): Partial<GenerateImageRequest> {
+  if (!isRecord(payload)) return {};
+  const request = payload.generationRequest;
+  if (!isRecord(request)) return {};
+  return {
+    route: typeof request.route === "string" ? request.route : undefined,
+    mode:
+      request.mode === "draft" || request.mode === "intent" || request.mode === "standard" || request.mode === "final"
+        ? request.mode
+        : undefined,
+    size: typeof request.size === "string" ? request.size : undefined,
+    quality: typeof request.quality === "string" ? request.quality : undefined,
+    background: typeof request.background === "string" ? request.background : undefined,
+    format: typeof request.format === "string" ? request.format : undefined
+  };
 }
 
 function mergeTagMaps(base: Record<string, string[]>, next: Record<string, string[]>) {

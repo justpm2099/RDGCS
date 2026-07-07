@@ -1,5 +1,7 @@
+import { CreativeDetailMatrixSchema, ImagePromptSpecSchema } from "@rdgcs/core";
 import type {
   AssetStatus,
+  CreativeDetailMatrix,
   ComicCharacterLock,
   ContentItemType,
   ContentPackSourceType,
@@ -9,7 +11,11 @@ import type {
   ContentUsageTargetType,
   FeedbackRating,
   FeedbackRegenerateStrategy,
+  EvaluationRecommendedStrategy,
+  EvaluationScores,
+  EvaluationStatus,
   ImagePromptSpec,
+  ImprovementPlanStatus,
   IntentAnalysis,
   TagSet
 } from "@rdgcs/core";
@@ -110,6 +116,176 @@ export async function updateProject(
   );
   if (!row) throw new NotFoundError("Project not found.");
   return mapProject(row);
+}
+
+export interface CreativeGraphEdgeDto {
+  id: string;
+  projectId: string;
+  sourceType: string;
+  sourceId: string;
+  targetType: string;
+  targetId: string;
+  relationType: string;
+  confidence: number;
+  metadata: Record<string, unknown>;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreativeGraphNodeDto {
+  id: string;
+  type: string;
+  label: string;
+  incoming: number;
+  outgoing: number;
+  metadata: Record<string, unknown>;
+}
+
+export interface CreativeGraphProjectionDto {
+  projectId: string;
+  nodes: CreativeGraphNodeDto[];
+  edges: CreativeGraphEdgeDto[];
+  summary: {
+    nodeCount: number;
+    edgeCount: number;
+    nodesByType: Record<string, number>;
+    edgesByRelation: Record<string, number>;
+    recentEdges: CreativeGraphEdgeDto[];
+  };
+}
+
+interface CreativeGraphEdgeRow extends pg.QueryResultRow {
+  id: string;
+  project_id: string;
+  source_type: string;
+  source_id: string;
+  target_type: string;
+  target_id: string;
+  relation_type: string;
+  confidence: string;
+  metadata: Record<string, unknown>;
+  created_by: string;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export async function createCreativeGraphEdge(input: {
+  projectId: string;
+  sourceType: string;
+  sourceId: string;
+  targetType: string;
+  targetId: string;
+  relationType: string;
+  confidence?: number;
+  metadata?: Record<string, unknown>;
+  createdBy?: string;
+}): Promise<CreativeGraphEdgeDto> {
+  await getProject(input.projectId);
+  const row = await queryOne<CreativeGraphEdgeRow>(
+    `
+      insert into creative_graph_edges (
+        project_id,
+        source_type,
+        source_id,
+        target_type,
+        target_id,
+        relation_type,
+        confidence,
+        metadata,
+        created_by
+      )
+      values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
+      on conflict (project_id, source_type, source_id, target_type, target_id, relation_type)
+      do update
+      set
+        confidence = greatest(creative_graph_edges.confidence, excluded.confidence),
+        metadata = creative_graph_edges.metadata || excluded.metadata,
+        updated_at = now()
+      returning *
+    `,
+    [
+      input.projectId,
+      input.sourceType,
+      input.sourceId,
+      input.targetType,
+      input.targetId,
+      input.relationType,
+      input.confidence ?? 1,
+      JSON.stringify(input.metadata ?? {}),
+      input.createdBy ?? "system"
+    ]
+  );
+
+  if (!row) throw new Error("creative_graph_edge_insert_failed");
+  return mapCreativeGraphEdge(row);
+}
+
+export async function listCreativeGraphEdges(projectId: string): Promise<CreativeGraphEdgeDto[]> {
+  await getProject(projectId);
+  const rows = await query<CreativeGraphEdgeRow>(
+    `
+      select *
+      from creative_graph_edges
+      where project_id = $1
+      order by created_at asc, updated_at asc
+      limit 1000
+    `,
+    [projectId]
+  );
+  return rows.map(mapCreativeGraphEdge);
+}
+
+export async function getCreativeGraphProjection(projectId: string): Promise<CreativeGraphProjectionDto> {
+  const edges = await listCreativeGraphEdges(projectId);
+  const nodes = new Map<string, CreativeGraphNodeDto>();
+  const nodesByType: Record<string, number> = {};
+  const edgesByRelation: Record<string, number> = {};
+
+  for (const edge of edges) {
+    const source = ensureCreativeGraphNode(nodes, edge.sourceType, edge.sourceId);
+    source.outgoing += 1;
+    const target = ensureCreativeGraphNode(nodes, edge.targetType, edge.targetId);
+    target.incoming += 1;
+    edgesByRelation[edge.relationType] = (edgesByRelation[edge.relationType] ?? 0) + 1;
+  }
+
+  const nodeList = Array.from(nodes.values()).sort((left, right) => {
+    if (left.type !== right.type) return left.type.localeCompare(right.type);
+    return left.id.localeCompare(right.id);
+  });
+  for (const node of nodeList) {
+    nodesByType[node.type] = (nodesByType[node.type] ?? 0) + 1;
+  }
+
+  return {
+    projectId,
+    nodes: nodeList,
+    edges,
+    summary: {
+      nodeCount: nodeList.length,
+      edgeCount: edges.length,
+      nodesByType,
+      edgesByRelation,
+      recentEdges: [...edges]
+        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+        .slice(0, 20)
+    }
+  };
+}
+
+async function recordCreativeGraphEdges(
+  edges: Array<Parameters<typeof createCreativeGraphEdge>[0]>
+): Promise<void> {
+  await Promise.all(
+    edges.map(async (edge) => {
+      try {
+        await createCreativeGraphEdge(edge);
+      } catch (error) {
+        console.warn("Failed to record creative graph edge", error);
+      }
+    })
+  );
 }
 
 export type WorkflowStatus = "pending" | "running" | "completed" | "failed" | "cancelled";
@@ -714,7 +890,7 @@ export async function createCharacter(input: {
 }): Promise<CharacterDto> {
   await getProject(input.projectId);
 
-  return withTransaction(async (client) => {
+  const created = await withTransaction(async (client) => {
     const characterResult = await client.query<CharacterRow>(
       `
         insert into characters (project_id, name, description, metadata)
@@ -774,6 +950,41 @@ export async function createCharacter(input: {
       latest_version: versionResult.rows[0]!
     });
   });
+  await recordCreativeGraphEdges([
+    ...(created.latestVersion?.sourceAssetId
+      ? [
+          {
+            projectId: created.projectId,
+            sourceType: "asset",
+            sourceId: created.latestVersion.sourceAssetId,
+            targetType: "character_version",
+            targetId: created.latestVersion.id,
+            relationType: "derived_from",
+            metadata: {
+              characterId: created.id,
+              version: created.latestVersion.version
+            }
+          }
+        ]
+      : []),
+    ...(created.latestVersion?.sourcePromptArtifactId
+      ? [
+          {
+            projectId: created.projectId,
+            sourceType: "prompt_artifact",
+            sourceId: created.latestVersion.sourcePromptArtifactId,
+            targetType: "character_version",
+            targetId: created.latestVersion.id,
+            relationType: "derived_from",
+            metadata: {
+              characterId: created.id,
+              version: created.latestVersion.version
+            }
+          }
+        ]
+      : [])
+  ]);
+  return created;
 }
 
 export async function updateCharacter(
@@ -806,7 +1017,7 @@ export async function updateCharacter(
   };
   const nextVersion = current.currentVersion + 1;
 
-  return withTransaction(async (client) => {
+  const updated = await withTransaction(async (client) => {
     const versionResult = await client.query<CharacterVersionRow>(
       `
         insert into character_versions (
@@ -875,6 +1086,54 @@ export async function updateCharacter(
       latest_version: latestVersion
     });
   });
+  await recordCreativeGraphEdges([
+    {
+      projectId: updated.projectId,
+      sourceType: "character_version",
+      sourceId: base.id,
+      targetType: "character_version",
+      targetId: updated.latestVersion!.id,
+      relationType: "supersedes",
+      metadata: {
+        characterId: updated.id,
+        fromVersion: base.version,
+        toVersion: updated.latestVersion!.version
+      }
+    },
+    ...(updated.latestVersion?.sourceAssetId
+      ? [
+          {
+            projectId: updated.projectId,
+            sourceType: "asset",
+            sourceId: updated.latestVersion.sourceAssetId,
+            targetType: "character_version",
+            targetId: updated.latestVersion.id,
+            relationType: "derived_from",
+            metadata: {
+              characterId: updated.id,
+              version: updated.latestVersion.version
+            }
+          }
+        ]
+      : []),
+    ...(updated.latestVersion?.sourcePromptArtifactId
+      ? [
+          {
+            projectId: updated.projectId,
+            sourceType: "prompt_artifact",
+            sourceId: updated.latestVersion.sourcePromptArtifactId,
+            targetType: "character_version",
+            targetId: updated.latestVersion.id,
+            relationType: "derived_from",
+            metadata: {
+              characterId: updated.id,
+              version: updated.latestVersion.version
+            }
+          }
+        ]
+      : [])
+  ]);
+  return updated;
 }
 
 export interface IntentSessionDto {
@@ -1428,6 +1687,48 @@ export async function createGenericPromptArtifact(input: {
     },
     completedAt: promptArtifact.updatedAt
   });
+  await recordCreativeGraphEdges([
+    ...(promptArtifact.tagSetId
+      ? [
+          {
+            projectId: promptArtifact.projectId,
+            sourceType: "tag_set",
+            sourceId: promptArtifact.tagSetId,
+            targetType: "prompt_artifact",
+            targetId: promptArtifact.id,
+            relationType: "compiled_from",
+            metadata: {
+              promptType: promptArtifact.type,
+              compilerVersion: promptArtifact.compilerVersion
+            }
+          }
+        ]
+      : []),
+    ...sourcePromptIdsForPromptArtifact(promptArtifact).map((sourcePromptId) => ({
+      projectId: promptArtifact.projectId,
+      sourceType: "prompt_artifact",
+      sourceId: sourcePromptId,
+      targetType: "prompt_artifact",
+      targetId: promptArtifact.id,
+      relationType: "derived_from",
+      metadata: {
+        promptType: promptArtifact.type,
+        compilerVersion: promptArtifact.compilerVersion
+      }
+    })),
+    ...sourceAssetIdsForPromptArtifact(promptArtifact).map((sourceAssetId) => ({
+      projectId: promptArtifact.projectId,
+      sourceType: "asset",
+      sourceId: sourceAssetId,
+      targetType: "prompt_artifact",
+      targetId: promptArtifact.id,
+      relationType: "derived_from",
+      metadata: {
+        promptType: promptArtifact.type,
+        compilerVersion: promptArtifact.compilerVersion
+      }
+    }))
+  ]);
   return promptArtifact;
 }
 
@@ -1598,7 +1899,61 @@ export async function createFeedbackItem(input: {
   );
 
   if (!row) throw new Error("feedback_insert_failed");
-  return mapFeedback(row);
+  const feedback = mapFeedback(row);
+  await recordCreativeGraphEdges([
+    ...(feedback.assetId
+      ? [
+          {
+            projectId: feedback.projectId,
+            sourceType: "asset",
+            sourceId: feedback.assetId,
+            targetType: "feedback_item",
+            targetId: feedback.id,
+            relationType: "reviewed_by",
+            metadata: {
+              rating: feedback.rating,
+              problemTags: feedback.problemTags,
+              regenerateStrategy: feedback.regenerateStrategy
+            }
+          }
+        ]
+      : []),
+    ...(feedback.generationJobId
+      ? [
+          {
+            projectId: feedback.projectId,
+            sourceType: "generation_job",
+            sourceId: feedback.generationJobId,
+            targetType: "feedback_item",
+            targetId: feedback.id,
+            relationType: "reviewed_by",
+            metadata: {
+              rating: feedback.rating,
+              problemTags: feedback.problemTags,
+              regenerateStrategy: feedback.regenerateStrategy
+            }
+          }
+        ]
+      : []),
+    ...(feedback.promptArtifactId
+      ? [
+          {
+            projectId: feedback.projectId,
+            sourceType: "prompt_artifact",
+            sourceId: feedback.promptArtifactId,
+            targetType: "feedback_item",
+            targetId: feedback.id,
+            relationType: "reviewed_by",
+            metadata: {
+              rating: feedback.rating,
+              problemTags: feedback.problemTags,
+              regenerateStrategy: feedback.regenerateStrategy
+            }
+          }
+        ]
+      : [])
+  ]);
+  return feedback;
 }
 
 export async function listFeedbackItems(projectId: string): Promise<FeedbackDto[]> {
@@ -1655,6 +2010,583 @@ export async function getProjectFeedbackSummary(projectId: string): Promise<Feed
       .slice(0, 12),
     recent: items.slice(0, 8)
   };
+}
+
+export interface EvaluationReportDto {
+  id: string;
+  projectId: string;
+  assetId: string | null;
+  generationJobId: string | null;
+  promptArtifactId: string | null;
+  evaluatorProvider: string;
+  evaluatorModel: string;
+  status: EvaluationStatus;
+  scoreOverall: number;
+  scores: EvaluationScores;
+  problemTags: string[];
+  strengths: string[];
+  issues: string[];
+  improvementSuggestions: string[];
+  recommendedStrategy: EvaluationRecommendedStrategy;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface EvaluationReportRow extends pg.QueryResultRow {
+  id: string;
+  project_id: string;
+  asset_id: string | null;
+  generation_job_id: string | null;
+  prompt_artifact_id: string | null;
+  evaluator_provider: string;
+  evaluator_model: string;
+  status: EvaluationStatus;
+  score_overall: string;
+  scores: EvaluationScores;
+  problem_tags: string[];
+  strengths: string[];
+  issues: string[];
+  improvement_suggestions: string[];
+  recommended_strategy: EvaluationRecommendedStrategy;
+  metadata: Record<string, unknown>;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export async function createMockAssetEvaluationReport(input: {
+  assetId: string;
+  metadata?: Record<string, unknown>;
+}): Promise<EvaluationReportDto> {
+  const asset = await getAsset(input.assetId);
+  const job = asset.generationJobId ? await getGenerationJob(asset.generationJobId) : null;
+  const prompt = asset.promptArtifactId ? await getPromptArtifact(asset.promptArtifactId) : null;
+  const draftMode =
+    readStringField(asset.metadata, "generationMode") === "draft" || readStringField(job?.requestPayload, "mode") === "draft";
+  const promptText = [prompt?.positivePrompt, prompt?.negativePrompt].filter(Boolean).join(" ");
+  const hasCharacterContinuity = /character|角色|一致|same|continuity/i.test(promptText);
+  const hasCameraLanguage = /camera|镜头|composition|构图|shot|lighting|光/i.test(promptText);
+  const hasBriefContext = Boolean(readNestedStringField(prompt?.parameters, ["creative_profile", "usage"]));
+  const mockAsset = asset.metadata.mock === true;
+
+  const scores: EvaluationScores = {
+    briefAlignment: clampScore(72 + (hasBriefContext ? 12 : 0) + (mockAsset ? 2 : 0)),
+    visualQuality: clampScore(draftMode ? 68 : 82),
+    characterConsistency: clampScore(hasCharacterContinuity ? 84 : 66),
+    narrativeClarity: clampScore(hasCameraLanguage ? 80 : 70),
+    promptAdherence: clampScore(prompt ? 82 : 60),
+    commercialUsability: clampScore(draftMode ? 62 : hasBriefContext ? 80 : 72)
+  };
+  const scoreOverall = averageScore(Object.values(scores));
+  const problemTags = uniqueStrings([
+    ...(scores.briefAlignment < 75 ? ["定位匹配不足"] : []),
+    ...(scores.visualQuality < 75 ? ["画面完成度不足"] : []),
+    ...(scores.characterConsistency < 75 ? ["角色一致性风险"] : []),
+    ...(scores.narrativeClarity < 75 ? ["叙事不够清晰"] : []),
+    ...(scores.promptAdherence < 75 ? ["Prompt 遵循不足"] : []),
+    ...(scores.commercialUsability < 75 ? ["交付可用性不足"] : [])
+  ]);
+  const strengths = uniqueStrings([
+    scores.briefAlignment >= 80 ? "作品用途与发布场景较清楚。" : "",
+    scores.visualQuality >= 80 ? "画面完成度适合进入候选资产池。" : "",
+    scores.characterConsistency >= 80 ? "角色一致性约束较完整。" : "",
+    scores.narrativeClarity >= 80 ? "镜头和叙事方向较明确。" : ""
+  ]);
+  const issues = problemTags.length > 0 ? problemTags.map((tag) => `${tag}，建议在下一版生产包中明确控制。`) : ["未发现阻塞级问题。"];
+  const improvementSuggestions = uniqueStrings([
+    scores.briefAlignment < 75 ? "补充 Creative Profile 中的受众、平台和用途目标。" : "",
+    scores.visualQuality < 75 ? "提高成片质量要求，强化光影、材质和主体清晰度。" : "",
+    scores.characterConsistency < 75 ? "在 Prompt/角色库中补充固定面部、发型、服装和禁用变化项。" : "",
+    scores.narrativeClarity < 75 ? "补充镜头景别、主体动作、画面重点和前后景关系。" : "",
+    scores.promptAdherence < 75 ? "减少冲突词，保留最关键的主体、场景、风格和负向约束。" : "",
+    scores.commercialUsability < 75 ? "按发布场景调整比例、留白、主体大小和可读性。" : ""
+  ]);
+  const recommendedStrategy: EvaluationRecommendedStrategy =
+    scoreOverall >= 84 ? "none" : scoreOverall >= 74 ? "new_variation" : "revise_prompt";
+
+  return createEvaluationReport({
+    projectId: asset.projectId,
+    assetId: asset.id,
+    generationJobId: asset.generationJobId,
+    promptArtifactId: asset.promptArtifactId,
+    evaluatorProvider: "mock",
+    evaluatorModel: "mock-evaluator-v1",
+    status: "completed",
+    scoreOverall,
+    scores,
+    problemTags,
+    strengths: strengths.length > 0 ? strengths : ["资产已具备基础可审稿信息。"],
+    issues,
+    improvementSuggestions:
+      improvementSuggestions.length > 0 ? improvementSuggestions : ["当前结果可保留为候选版本，后续可尝试轻量变体。"],
+    recommendedStrategy,
+    metadata: {
+      source: "mock_evaluator",
+      assetType: asset.type,
+      draftMode,
+      hasBriefContext,
+      hasCharacterContinuity,
+      hasCameraLanguage,
+      ...(input.metadata ?? {})
+    }
+  });
+}
+
+export async function createEvaluationReport(input: {
+  projectId: string;
+  assetId?: string | null;
+  generationJobId?: string | null;
+  promptArtifactId?: string | null;
+  evaluatorProvider: string;
+  evaluatorModel: string;
+  status: EvaluationStatus;
+  scoreOverall: number;
+  scores: EvaluationScores;
+  problemTags?: string[];
+  strengths?: string[];
+  issues?: string[];
+  improvementSuggestions?: string[];
+  recommendedStrategy?: EvaluationRecommendedStrategy;
+  metadata?: Record<string, unknown>;
+}): Promise<EvaluationReportDto> {
+  await getProject(input.projectId);
+  const row = await queryOne<EvaluationReportRow>(
+    `
+      insert into evaluation_reports (
+        project_id,
+        asset_id,
+        generation_job_id,
+        prompt_artifact_id,
+        evaluator_provider,
+        evaluator_model,
+        status,
+        score_overall,
+        scores,
+        problem_tags,
+        strengths,
+        issues,
+        improvement_suggestions,
+        recommended_strategy,
+        metadata
+      )
+      values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12::jsonb, $13::jsonb, $14, $15::jsonb)
+      returning *
+    `,
+    [
+      input.projectId,
+      input.assetId ?? null,
+      input.generationJobId ?? null,
+      input.promptArtifactId ?? null,
+      input.evaluatorProvider,
+      input.evaluatorModel,
+      input.status,
+      input.scoreOverall,
+      JSON.stringify(input.scores),
+      JSON.stringify(uniqueStrings(input.problemTags ?? [])),
+      JSON.stringify(uniqueStrings(input.strengths ?? [])),
+      JSON.stringify(uniqueStrings(input.issues ?? [])),
+      JSON.stringify(uniqueStrings(input.improvementSuggestions ?? [])),
+      input.recommendedStrategy ?? "none",
+      JSON.stringify(input.metadata ?? {})
+    ]
+  );
+
+  if (!row) throw new Error("evaluation_report_insert_failed");
+  const report = mapEvaluationReport(row);
+  await recordCreativeGraphEdges([
+    ...(report.assetId
+      ? [
+          {
+            projectId: report.projectId,
+            sourceType: "asset",
+            sourceId: report.assetId,
+            targetType: "evaluation_report",
+            targetId: report.id,
+            relationType: "reviewed_by",
+            metadata: {
+              scoreOverall: report.scoreOverall,
+              recommendedStrategy: report.recommendedStrategy
+            }
+          }
+        ]
+      : []),
+    ...(report.generationJobId
+      ? [
+          {
+            projectId: report.projectId,
+            sourceType: "generation_job",
+            sourceId: report.generationJobId,
+            targetType: "evaluation_report",
+            targetId: report.id,
+            relationType: "reviewed_by",
+            metadata: {
+              scoreOverall: report.scoreOverall,
+              recommendedStrategy: report.recommendedStrategy
+            }
+          }
+        ]
+      : []),
+    ...(report.promptArtifactId
+      ? [
+          {
+            projectId: report.projectId,
+            sourceType: "prompt_artifact",
+            sourceId: report.promptArtifactId,
+            targetType: "evaluation_report",
+            targetId: report.id,
+            relationType: "reviewed_by",
+            metadata: {
+              scoreOverall: report.scoreOverall,
+              recommendedStrategy: report.recommendedStrategy
+            }
+          }
+        ]
+      : [])
+  ]);
+  return report;
+}
+
+export async function listProjectEvaluationReports(projectId: string): Promise<EvaluationReportDto[]> {
+  await getProject(projectId);
+  const rows = await query<EvaluationReportRow>(
+    `
+      select *
+      from evaluation_reports
+      where project_id = $1
+      order by created_at desc
+      limit 200
+    `,
+    [projectId]
+  );
+  return rows.map(mapEvaluationReport);
+}
+
+export async function listAssetEvaluationReports(assetId: string): Promise<EvaluationReportDto[]> {
+  const asset = await getAsset(assetId);
+  const rows = await query<EvaluationReportRow>(
+    `
+      select *
+      from evaluation_reports
+      where asset_id = $1
+      order by created_at desc
+      limit 50
+    `,
+    [asset.id]
+  );
+  return rows.map(mapEvaluationReport);
+}
+
+export type ImprovementPlanPromptDelta = {
+  positiveAdditions: string[];
+  negativeAdditions: string[];
+  editSummary: string;
+};
+
+export type ImprovementPlanMatrixDelta = {
+  visualLanguage?: Partial<Pick<CreativeDetailMatrix["visualLanguage"], "composition" | "lighting" | "camera" | "texture">>;
+  characterDetail?: Partial<Pick<CreativeDetailMatrix["characterDetail"], "consistency" | "microExpression" | "action">>;
+  narrativeSymbol?: Partial<Pick<CreativeDetailMatrix["narrativeSymbol"], "themeKeywords" | "emotionArc">>;
+  negative?: Partial<Pick<CreativeDetailMatrix["negative"], "avoid" | "qualityRisks" | "platformRisks">>;
+};
+
+export interface ImprovementPlanDto {
+  id: string;
+  projectId: string;
+  evaluationReportId: string;
+  assetId: string | null;
+  generationJobId: string | null;
+  promptArtifactId: string | null;
+  status: ImprovementPlanStatus;
+  title: string;
+  summary: string;
+  strategy: EvaluationRecommendedStrategy;
+  problemTags: string[];
+  promptDelta: ImprovementPlanPromptDelta;
+  matrixDelta: ImprovementPlanMatrixDelta;
+  appliedPromptArtifactId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+  appliedAt: string | null;
+}
+
+interface ImprovementPlanRow extends pg.QueryResultRow {
+  id: string;
+  project_id: string;
+  evaluation_report_id: string;
+  asset_id: string | null;
+  generation_job_id: string | null;
+  prompt_artifact_id: string | null;
+  status: ImprovementPlanStatus;
+  title: string;
+  summary: string;
+  strategy: EvaluationRecommendedStrategy;
+  problem_tags: string[];
+  prompt_delta: ImprovementPlanPromptDelta;
+  matrix_delta: ImprovementPlanMatrixDelta;
+  applied_prompt_artifact_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: Date;
+  updated_at: Date;
+  applied_at: Date | null;
+}
+
+export async function createImprovementPlanFromEvaluation(input: {
+  evaluationReportId: string;
+  metadata?: Record<string, unknown>;
+}): Promise<ImprovementPlanDto> {
+  const evaluation = await getEvaluationReport(input.evaluationReportId);
+  const promptDelta = buildPromptDeltaFromEvaluation(evaluation);
+  const matrixDelta = buildMatrixDeltaFromEvaluation(evaluation);
+  return createImprovementPlan({
+    projectId: evaluation.projectId,
+    evaluationReportId: evaluation.id,
+    assetId: evaluation.assetId,
+    generationJobId: evaluation.generationJobId,
+    promptArtifactId: evaluation.promptArtifactId,
+    title: `改稿方案 · ${Math.round(evaluation.scoreOverall)}分`,
+    summary: buildImprovementPlanSummary(evaluation),
+    strategy: evaluation.recommendedStrategy === "none" ? "new_variation" : evaluation.recommendedStrategy,
+    problemTags: evaluation.problemTags,
+    promptDelta,
+    matrixDelta,
+    metadata: {
+      source: "evaluation_report",
+      scoreOverall: evaluation.scoreOverall,
+      ...(input.metadata ?? {})
+    }
+  });
+}
+
+export async function createImprovementPlan(input: {
+  projectId: string;
+  evaluationReportId: string;
+  assetId?: string | null;
+  generationJobId?: string | null;
+  promptArtifactId?: string | null;
+  title: string;
+  summary: string;
+  strategy: EvaluationRecommendedStrategy;
+  problemTags?: string[];
+  promptDelta: ImprovementPlanPromptDelta;
+  matrixDelta: ImprovementPlanMatrixDelta;
+  metadata?: Record<string, unknown>;
+}): Promise<ImprovementPlanDto> {
+  await getProject(input.projectId);
+  const row = await queryOne<ImprovementPlanRow>(
+    `
+      insert into improvement_plans (
+        project_id,
+        evaluation_report_id,
+        asset_id,
+        generation_job_id,
+        prompt_artifact_id,
+        title,
+        summary,
+        strategy,
+        problem_tags,
+        prompt_delta,
+        matrix_delta,
+        metadata
+      )
+      values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12::jsonb)
+      returning *
+    `,
+    [
+      input.projectId,
+      input.evaluationReportId,
+      input.assetId ?? null,
+      input.generationJobId ?? null,
+      input.promptArtifactId ?? null,
+      input.title,
+      input.summary,
+      input.strategy,
+      JSON.stringify(uniqueStrings(input.problemTags ?? [])),
+      JSON.stringify(input.promptDelta),
+      JSON.stringify(input.matrixDelta),
+      JSON.stringify(input.metadata ?? {})
+    ]
+  );
+  if (!row) throw new Error("improvement_plan_insert_failed");
+  const plan = mapImprovementPlan(row);
+  await recordCreativeGraphEdges([
+    {
+      projectId: plan.projectId,
+      sourceType: "evaluation_report",
+      sourceId: plan.evaluationReportId,
+      targetType: "improvement_plan",
+      targetId: plan.id,
+      relationType: "improves",
+      metadata: {
+        strategy: plan.strategy,
+        problemTags: plan.problemTags
+      }
+    }
+  ]);
+  return plan;
+}
+
+export async function getEvaluationReport(evaluationReportId: string): Promise<EvaluationReportDto> {
+  const row = await queryOne<EvaluationReportRow>("select * from evaluation_reports where id = $1", [
+    evaluationReportId
+  ]);
+  if (!row) throw new NotFoundError("Evaluation report not found.");
+  return mapEvaluationReport(row);
+}
+
+export async function getImprovementPlan(improvementPlanId: string): Promise<ImprovementPlanDto> {
+  const row = await queryOne<ImprovementPlanRow>("select * from improvement_plans where id = $1", [
+    improvementPlanId
+  ]);
+  if (!row) throw new NotFoundError("Improvement plan not found.");
+  return mapImprovementPlan(row);
+}
+
+export async function listAssetImprovementPlans(assetId: string): Promise<ImprovementPlanDto[]> {
+  const asset = await getAsset(assetId);
+  const rows = await query<ImprovementPlanRow>(
+    `
+      select *
+      from improvement_plans
+      where asset_id = $1
+      order by created_at desc
+      limit 50
+    `,
+    [asset.id]
+  );
+  return rows.map(mapImprovementPlan);
+}
+
+export async function applyImprovementPlan(
+  improvementPlanId: string,
+  input: {
+    applyPromptDelta?: boolean;
+    applyMatrixDelta?: boolean;
+    metadata?: Record<string, unknown>;
+  } = {}
+): Promise<{ improvementPlan: ImprovementPlanDto; promptArtifact: PromptArtifactDto | null; project: ProjectDto }> {
+  const plan = await getImprovementPlan(improvementPlanId);
+  if (plan.status === "applied") {
+    return {
+      improvementPlan: plan,
+      promptArtifact: plan.appliedPromptArtifactId ? await getPromptArtifact(plan.appliedPromptArtifactId) : null,
+      project: await getProject(plan.projectId)
+    };
+  }
+  const project = await getProject(plan.projectId);
+  const sourcePrompt = plan.promptArtifactId ? await getPromptArtifact(plan.promptArtifactId) : null;
+  const promptArtifact =
+    input.applyPromptDelta !== false && sourcePrompt
+      ? await createImprovedPromptArtifactFromPlan(sourcePrompt, plan)
+      : null;
+  const updatedProject =
+    input.applyMatrixDelta !== false
+      ? await updateProject(plan.projectId, {
+          metadata: {
+            creativeDetailMatrix: mergeMatrixDelta(project.metadata.creativeDetailMatrix, plan.matrixDelta),
+            latestImprovementPlanId: plan.id
+          }
+        })
+      : project;
+  const row = await queryOne<ImprovementPlanRow>(
+    `
+      update improvement_plans
+      set
+        status = 'applied',
+        applied_prompt_artifact_id = $2,
+        metadata = metadata || $3::jsonb,
+        updated_at = now(),
+        applied_at = now()
+      where id = $1
+      returning *
+    `,
+    [
+      plan.id,
+      promptArtifact?.id ?? null,
+      JSON.stringify({
+        applied: true,
+        applyPromptDelta: input.applyPromptDelta !== false,
+        applyMatrixDelta: input.applyMatrixDelta !== false,
+        ...(input.metadata ?? {})
+      })
+    ]
+  );
+  if (!row) throw new Error("improvement_plan_apply_failed");
+  const appliedPlan = mapImprovementPlan(row);
+  await recordCreativeGraphEdges([
+    ...(promptArtifact
+      ? [
+          {
+            projectId: appliedPlan.projectId,
+            sourceType: "improvement_plan",
+            sourceId: appliedPlan.id,
+            targetType: "prompt_artifact",
+            targetId: promptArtifact.id,
+            relationType: "improves",
+            metadata: {
+              strategy: appliedPlan.strategy
+            }
+          }
+        ]
+      : []),
+    {
+      projectId: appliedPlan.projectId,
+      sourceType: "improvement_plan",
+      sourceId: appliedPlan.id,
+      targetType: "creative_detail_matrix",
+      targetId: `project:${appliedPlan.projectId}:matrix`,
+      relationType: "improves",
+      metadata: {
+        applied: input.applyMatrixDelta !== false
+      }
+    }
+  ]);
+  return { improvementPlan: appliedPlan, promptArtifact, project: updatedProject };
+}
+
+export async function markImprovementPlanRegeneration(input: {
+  improvementPlanId: string;
+  generationJobId: string;
+  metadata?: Record<string, unknown>;
+}): Promise<ImprovementPlanDto> {
+  const plan = await getImprovementPlan(input.improvementPlanId);
+  const job = await getGenerationJob(input.generationJobId);
+  if (job.projectId !== plan.projectId) throw new Error("improvement_plan_job_project_mismatch");
+  const row = await queryOne<ImprovementPlanRow>(
+    `
+      update improvement_plans
+      set
+        metadata = metadata || $2::jsonb,
+        updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [
+      plan.id,
+      JSON.stringify({
+        latestRegenerationJobId: job.id,
+        regeneratedAt: new Date().toISOString(),
+        ...(input.metadata ?? {})
+      })
+    ]
+  );
+  if (!row) throw new Error("improvement_plan_regeneration_update_failed");
+  const updated = mapImprovementPlan(row);
+  await recordCreativeGraphEdges([
+    {
+      projectId: updated.projectId,
+      sourceType: "improvement_plan",
+      sourceId: updated.id,
+      targetType: "generation_job",
+      targetId: job.id,
+      relationType: "improves",
+      metadata: {
+        promptArtifactId: job.promptArtifactId,
+        status: job.status
+      }
+    }
+  ]);
+  return updated;
 }
 
 export interface PromptTemplateDto {
@@ -2404,7 +3336,25 @@ export async function createContentUsage(input: {
     ]
   );
   if (!row) throw new Error("content_usage_insert_failed");
-  return mapContentUsage(row);
+  const usage = mapContentUsage(row);
+  if (usage.targetId) {
+    await recordCreativeGraphEdges([
+      {
+        projectId: usage.projectId,
+        sourceType: "content_item",
+        sourceId: usage.contentItemId,
+        targetType: usage.targetType,
+        targetId: usage.targetId,
+        relationType: "uses_content_item",
+        metadata: {
+          contentUsageId: usage.id,
+          usageContext: usage.usageContext
+        },
+        createdBy: usage.createdBy
+      }
+    ]);
+  }
+  return usage;
 }
 
 export async function listContentUsages(input: {
@@ -3331,6 +4281,20 @@ export async function createGenerationBatch(input: {
       metadata: batch.metadata
     }
   });
+  await recordCreativeGraphEdges(
+    sourcePromptIdsForGenerationBatch(batch).map((promptArtifactId) => ({
+      projectId: batch.projectId,
+      sourceType: "prompt_artifact",
+      sourceId: promptArtifactId,
+      targetType: "generation_batch",
+      targetId: batch.id,
+      relationType: "generated_by",
+      metadata: {
+        modality: batch.modality,
+        name: batch.name
+      }
+    }))
+  );
   return batch;
 }
 
@@ -3821,6 +4785,40 @@ export async function createGenerationJob(input: {
       maxAttempts: job.maxAttempts
     }
   });
+  await recordCreativeGraphEdges([
+    ...(job.promptArtifactId
+      ? [
+          {
+            projectId: job.projectId,
+            sourceType: "prompt_artifact",
+            sourceId: job.promptArtifactId,
+            targetType: "generation_job",
+            targetId: job.id,
+            relationType: "generated_by",
+            metadata: {
+              modality: job.modality,
+              providerKey: job.providerKey,
+              modelKey: job.modelKey
+            }
+          }
+        ]
+      : []),
+    ...(job.batchId
+      ? [
+          {
+            projectId: job.projectId,
+            sourceType: "generation_batch",
+            sourceId: job.batchId,
+            targetType: "generation_job",
+            targetId: job.id,
+            relationType: "belongs_to_batch",
+            metadata: {
+              modality: job.modality
+            }
+          }
+        ]
+      : [])
+  ]);
   return job;
 }
 
@@ -4766,7 +5764,42 @@ export async function createAsset(input: {
   );
 
   if (!row) throw new Error("asset_insert_failed");
-  return mapAsset(row);
+  const asset = mapAsset(row);
+  await recordCreativeGraphEdges([
+    ...(asset.generationJobId
+      ? [
+          {
+            projectId: asset.projectId,
+            sourceType: "generation_job",
+            sourceId: asset.generationJobId,
+            targetType: "asset",
+            targetId: asset.id,
+            relationType: "produced_asset",
+            metadata: {
+              assetType: asset.type,
+              title: asset.title
+            }
+          }
+        ]
+      : []),
+    ...(asset.promptArtifactId
+      ? [
+          {
+            projectId: asset.projectId,
+            sourceType: "prompt_artifact",
+            sourceId: asset.promptArtifactId,
+            targetType: "asset",
+            targetId: asset.id,
+            relationType: "produced_asset",
+            metadata: {
+              assetType: asset.type,
+              title: asset.title
+            }
+          }
+        ]
+      : [])
+  ]);
+  return asset;
 }
 
 export async function listAssets(projectId: string): Promise<AssetDto[]> {
@@ -5520,6 +6553,48 @@ function mapContentUsage(row: ContentUsageRow): ContentUsageDto {
   };
 }
 
+function mapCreativeGraphEdge(row: CreativeGraphEdgeRow): CreativeGraphEdgeDto {
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    sourceType: row.source_type,
+    sourceId: row.source_id,
+    targetType: row.target_type,
+    targetId: row.target_id,
+    relationType: row.relation_type,
+    confidence: Number(row.confidence),
+    metadata: row.metadata,
+    createdBy: row.created_by,
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString()
+  };
+}
+
+function ensureCreativeGraphNode(
+  nodes: Map<string, CreativeGraphNodeDto>,
+  type: string,
+  id: string
+): CreativeGraphNodeDto {
+  const key = `${type}:${id}`;
+  const existing = nodes.get(key);
+  if (existing) return existing;
+  const node: CreativeGraphNodeDto = {
+    id,
+    type,
+    label: formatCreativeGraphNodeLabel(type, id),
+    incoming: 0,
+    outgoing: 0,
+    metadata: {}
+  };
+  nodes.set(key, node);
+  return node;
+}
+
+function formatCreativeGraphNodeLabel(type: string, id: string) {
+  const shortId = id.length > 12 ? `${id.slice(0, 8)}...` : id;
+  return `${type}:${shortId}`;
+}
+
 function mapModelProvider(row: ModelProviderRow): ModelProviderDto {
   return {
     id: row.id,
@@ -5684,6 +6759,271 @@ function mapFeedback(row: FeedbackRow): FeedbackDto {
   };
 }
 
+function mapEvaluationReport(row: EvaluationReportRow): EvaluationReportDto {
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    assetId: row.asset_id,
+    generationJobId: row.generation_job_id,
+    promptArtifactId: row.prompt_artifact_id,
+    evaluatorProvider: row.evaluator_provider,
+    evaluatorModel: row.evaluator_model,
+    status: row.status,
+    scoreOverall: Number(row.score_overall),
+    scores: row.scores,
+    problemTags: Array.isArray(row.problem_tags) ? row.problem_tags.map(String) : [],
+    strengths: Array.isArray(row.strengths) ? row.strengths.map(String) : [],
+    issues: Array.isArray(row.issues) ? row.issues.map(String) : [],
+    improvementSuggestions: Array.isArray(row.improvement_suggestions)
+      ? row.improvement_suggestions.map(String)
+      : [],
+    recommendedStrategy: row.recommended_strategy,
+    metadata: row.metadata,
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString()
+  };
+}
+
+function mapImprovementPlan(row: ImprovementPlanRow): ImprovementPlanDto {
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    evaluationReportId: row.evaluation_report_id,
+    assetId: row.asset_id,
+    generationJobId: row.generation_job_id,
+    promptArtifactId: row.prompt_artifact_id,
+    status: row.status,
+    title: row.title,
+    summary: row.summary,
+    strategy: row.strategy,
+    problemTags: Array.isArray(row.problem_tags) ? row.problem_tags.map(String) : [],
+    promptDelta: row.prompt_delta,
+    matrixDelta: row.matrix_delta,
+    appliedPromptArtifactId: row.applied_prompt_artifact_id,
+    metadata: row.metadata,
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+    appliedAt: row.applied_at?.toISOString() ?? null
+  };
+}
+
 function uniqueStrings(values: string[]) {
   return Array.from(new Set(values.map((value) => value.trim()).filter(Boolean)));
+}
+
+function clampScore(value: number) {
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function averageScore(values: number[]) {
+  if (values.length === 0) return 0;
+  return Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(2));
+}
+
+function buildPromptDeltaFromEvaluation(evaluation: EvaluationReportDto): ImprovementPlanPromptDelta {
+  const positiveAdditions = uniqueStrings([
+    ...evaluation.improvementSuggestions,
+    evaluation.scores.briefAlignment < 75 ? "明确作品用途、目标受众和发布平台，保证视觉表达服务 Creative Brief" : "",
+    evaluation.scores.visualQuality < 75 ? "提升画面完成度、主体清晰度、光影层次和材质细节" : "",
+    evaluation.scores.characterConsistency < 75 ? "强化角色一致性：固定脸型、发型、服装、色彩和关键识别特征" : "",
+    evaluation.scores.narrativeClarity < 75 ? "明确镜头景别、主体动作、视觉焦点和前中后景关系" : "",
+    evaluation.scores.commercialUsability < 75 ? "按发布场景优化比例、留白、主体大小和移动端可读性" : ""
+  ]);
+  const negativeAdditions = uniqueStrings([
+    ...evaluation.problemTags.map((tag) => `avoid ${tag}`),
+    evaluation.scores.visualQuality < 75 ? "avoid low detail, flat lighting, weak focal subject" : "",
+    evaluation.scores.characterConsistency < 75 ? "avoid inconsistent face, changed hairstyle, changed outfit" : "",
+    evaluation.scores.promptAdherence < 75 ? "avoid conflicting prompt terms, off-brief details" : ""
+  ]);
+  return {
+    positiveAdditions,
+    negativeAdditions,
+    editSummary: `根据 AI 审稿报告 ${evaluation.id} 派生改稿方案，推荐策略：${evaluation.recommendedStrategy}。`
+  };
+}
+
+function buildMatrixDeltaFromEvaluation(evaluation: EvaluationReportDto): ImprovementPlanMatrixDelta {
+  return {
+    visualLanguage: {
+      composition: evaluation.scores.narrativeClarity < 75 ? ["明确主体位置、视觉焦点和前中后景关系"] : [],
+      lighting: evaluation.scores.visualQuality < 75 ? ["强化主光方向、明暗层次和材质高光"] : [],
+      camera: evaluation.scores.narrativeClarity < 75 ? ["补充景别、视角和镜头意图"] : [],
+      texture: evaluation.scores.visualQuality < 75 ? ["提高材质、边缘和关键细节完成度"] : []
+    },
+    characterDetail: {
+      consistency: evaluation.scores.characterConsistency < 75 ? ["固定角色脸型、发型、服装、色彩和关键识别特征"] : [],
+      microExpression: evaluation.scores.characterConsistency < 75 ? ["补充稳定的眼神、表情基调和微表情"] : [],
+      action: evaluation.scores.narrativeClarity < 75 ? ["明确主体动作方向和叙事动作"] : []
+    },
+    narrativeSymbol: {
+      themeKeywords: evaluation.scores.briefAlignment < 75 ? ["回扣作品用途、受众和发布场景"] : [],
+      emotionArc: evaluation.scores.narrativeClarity < 75 ? ["补充情绪变化和画面叙事重点"] : []
+    },
+    negative: {
+      avoid: evaluation.problemTags,
+      qualityRisks: evaluation.scores.visualQuality < 75 ? ["画面完成度不足", "主体不清晰", "光影层次弱"] : [],
+      platformRisks: evaluation.scores.commercialUsability < 75 ? ["发布场景适配不足", "移动端可读性不足"] : []
+    }
+  };
+}
+
+function buildImprovementPlanSummary(evaluation: EvaluationReportDto) {
+  return [
+    `综合评分 ${Math.round(evaluation.scoreOverall)}。`,
+    evaluation.problemTags.length > 0 ? `重点问题：${evaluation.problemTags.join("、")}。` : "未发现阻塞级问题。",
+    evaluation.improvementSuggestions[0] ? `首要建议：${evaluation.improvementSuggestions[0]}` : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+async function createImprovedPromptArtifactFromPlan(
+  source: PromptArtifactDto,
+  plan: ImprovementPlanDto
+): Promise<PromptArtifactDto> {
+  const sourceSpec = ImagePromptSpecSchema.safeParse(source.promptJson);
+  const positivePrompt = uniqueStrings([
+    source.positivePrompt ?? (sourceSpec.success ? sourceSpec.data.positive_prompt : ""),
+    ...plan.promptDelta.positiveAdditions
+  ]).join(", ");
+  const negativePrompt = uniqueStrings([
+    source.negativePrompt ?? (sourceSpec.success ? sourceSpec.data.negative_prompt ?? "" : ""),
+    ...plan.promptDelta.negativeAdditions
+  ]).join(", ");
+  const promptJson = sourceSpec.success
+    ? {
+        ...sourceSpec.data,
+        positive_prompt: positivePrompt,
+        negative_prompt: negativePrompt,
+        parameters: {
+          ...sourceSpec.data.parameters,
+          source_prompt_artifact_id: source.id,
+          improvement_plan_id: plan.id,
+          evaluation_report_id: plan.evaluationReportId,
+          matrix_delta: plan.matrixDelta
+        },
+        explanation: {
+          ...sourceSpec.data.explanation,
+          zh: plan.promptDelta.editSummary
+        }
+      }
+    : {
+        type: source.type,
+        positive_prompt: positivePrompt,
+        negative_prompt: negativePrompt,
+        source_prompt_artifact_id: source.id,
+        improvement_plan_id: plan.id,
+        evaluation_report_id: plan.evaluationReportId
+      };
+
+  return createGenericPromptArtifact({
+    projectId: source.projectId,
+    tagSetId: source.tagSetId,
+    type: source.type,
+    targetProvider: source.targetProvider,
+    targetModel: source.targetModel,
+    title: `${source.title ?? "Prompt"} · AI 改稿`,
+    positivePrompt,
+    negativePrompt,
+    promptJson,
+    parameters: {
+      ...source.parameters,
+      source_prompt_artifact_id: source.id,
+      improvement_plan_id: plan.id,
+      evaluation_report_id: plan.evaluationReportId,
+      matrix_delta: plan.matrixDelta
+    },
+    compilerVersion: "improvement_plan_prompt_v1",
+    createdBy: "system"
+  });
+}
+
+function mergeMatrixDelta(current: unknown, delta: ImprovementPlanMatrixDelta): CreativeDetailMatrix {
+  const base = CreativeDetailMatrixSchema.safeParse(current);
+  const matrix = base.success ? structuredClone(base.data) : createEmptyCreativeDetailMatrix();
+  appendMatrixValues(matrix.visualLanguage.composition, delta.visualLanguage?.composition);
+  appendMatrixValues(matrix.visualLanguage.lighting, delta.visualLanguage?.lighting);
+  appendMatrixValues(matrix.visualLanguage.camera, delta.visualLanguage?.camera);
+  appendMatrixValues(matrix.visualLanguage.texture, delta.visualLanguage?.texture);
+  appendMatrixValues(matrix.characterDetail.consistency, delta.characterDetail?.consistency);
+  appendMatrixValues(matrix.characterDetail.microExpression, delta.characterDetail?.microExpression);
+  appendMatrixValues(matrix.characterDetail.action, delta.characterDetail?.action);
+  appendMatrixValues(matrix.narrativeSymbol.themeKeywords, delta.narrativeSymbol?.themeKeywords);
+  appendMatrixValues(matrix.narrativeSymbol.emotionArc, delta.narrativeSymbol?.emotionArc);
+  appendMatrixValues(matrix.negative.avoid, delta.negative?.avoid);
+  appendMatrixValues(matrix.negative.qualityRisks, delta.negative?.qualityRisks);
+  appendMatrixValues(matrix.negative.platformRisks, delta.negative?.platformRisks);
+  return matrix;
+}
+
+function appendMatrixValues(target: string[], values?: string[]) {
+  if (!values) return;
+  for (const value of values) {
+    const trimmed = value.trim();
+    if (trimmed && !target.includes(trimmed)) target.push(trimmed);
+  }
+}
+
+function createEmptyCreativeDetailMatrix(): CreativeDetailMatrix {
+  return {
+    version: "v1",
+    detailLevel: "controlled",
+    subject: { identity: [], bodyLanguage: [], expression: [], relationship: [], notes: "" },
+    scene: { location: [], seasonWeather: [], atmosphere: [], spatialLayers: [], notes: "" },
+    visualLanguage: { composition: [], lighting: [], colorPalette: [], camera: [], texture: [], notes: "" },
+    characterDetail: { wardrobe: [], makeupHair: [], microExpression: [], action: [], consistency: [], notes: "" },
+    narrativeSymbol: { metaphor: [], props: [], emotionArc: [], themeKeywords: [], notes: "" },
+    negative: { avoid: [], qualityRisks: [], platformRisks: [], notes: "" }
+  };
+}
+
+function sourcePromptIdsForPromptArtifact(promptArtifact: PromptArtifactDto): string[] {
+  return uniqueStrings([
+    readStringField(promptArtifact.parameters, "source_prompt_artifact_id"),
+    readStringField(promptArtifact.parameters, "rollback_from_prompt_artifact_id"),
+    readStringField(promptArtifact.promptJson, "source_prompt_artifact_id"),
+    readStringField(promptArtifact.promptJson, "rollback_from_prompt_artifact_id"),
+    readNestedStringField(promptArtifact.promptJson, ["director_brief", "source_prompt_artifact_id"]),
+    readNestedStringField(promptArtifact.promptJson, ["metadata", "source_prompt_artifact_id"])
+  ]);
+}
+
+function sourceAssetIdsForPromptArtifact(promptArtifact: PromptArtifactDto): string[] {
+  return uniqueStrings([
+    readStringField(promptArtifact.parameters, "source_asset_id"),
+    readStringField(promptArtifact.promptJson, "source_asset_id"),
+    readNestedStringField(promptArtifact.promptJson, ["metadata", "source_asset_id"])
+  ]);
+}
+
+function sourcePromptIdsForGenerationBatch(batch: GenerationBatchDto): string[] {
+  const itemPromptIds = Array.isArray(batch.requestPayload.items)
+    ? batch.requestPayload.items.flatMap((item) => readStringField(item, "promptArtifactId"))
+    : [];
+  return uniqueStrings([
+    readStringField(batch.requestPayload, "promptArtifactId"),
+    readStringField(batch.requestPayload, "basePromptArtifactId"),
+    readStringField(batch.metadata, "promptArtifactId"),
+    readStringField(batch.metadata, "basePromptArtifactId"),
+    ...itemPromptIds
+  ]);
+}
+
+function readStringField(input: unknown, key: string): string {
+  if (!isRecord(input)) return "";
+  const value = input[key];
+  return typeof value === "string" && value.trim() ? value.trim() : "";
+}
+
+function readNestedStringField(input: unknown, path: string[]): string {
+  let current: unknown = input;
+  for (const key of path) {
+    if (!isRecord(current)) return "";
+    current = current[key];
+  }
+  return typeof current === "string" && current.trim() ? current.trim() : "";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

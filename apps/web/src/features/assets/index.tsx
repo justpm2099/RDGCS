@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { getJson } from "../../api/http";
+import { getJson, postJson } from "../../api/http";
+import { CreativeLineagePanel } from "../../components/CreativeLineagePanel";
 import { Button, Drawer, DrawerPager, EmptyState, ImageViewer, PageHeader } from "../../components/ui";
 import { FeedbackPanel } from "../feedback/FeedbackPanel";
-import type { AssetDto, WorkbenchViewProps } from "../../types";
+import type {
+  AssetDto,
+  EvaluationReportDto,
+  ImprovementPlanDto,
+  PromptArtifactDto,
+  ProjectDto,
+  WorkbenchViewProps
+} from "../../types";
 import { assetStatusLabel, formatBytes, formatDateTime } from "../../utils";
 import { assetStageLabel, buildAssetWorkflowGroups, filterAssets, isDraftAsset } from "./mappers";
 import type { AssetFilters } from "./types";
@@ -608,10 +616,12 @@ function AssetDetailDrawer(props: {
               <code>{typeof asset.metadata.localPath === "string" ? asset.metadata.localPath : "-"}</code>
             </div>
           </div>
+          <AssetCreativeGraphPanel asset={asset} />
           <details className="asset-metadata">
             <summary>Metadata</summary>
             <pre>{JSON.stringify(asset.metadata, null, 2)}</pre>
           </details>
+          <AssetEvaluationPanel asset={asset} disabled={props.loading} />
           <FeedbackPanel
             title="资产反馈"
             target={{
@@ -672,6 +682,305 @@ function AssetDetailDrawer(props: {
       ) : null}
     </Drawer>
   );
+}
+
+function AssetCreativeGraphPanel(props: { asset: AssetDto }) {
+  return (
+    <CreativeLineagePanel
+      projectId={props.asset.projectId}
+      focus={{ id: props.asset.id, type: "asset", label: props.asset.title ?? "资产" }}
+      title="创作脉络"
+      emptyDescription="生成、审稿或改稿后，会显示当前资产的来源和后续关系。"
+      className="asset-metadata"
+    />
+  );
+}
+
+function AssetEvaluationPanel(props: { asset: AssetDto; disabled?: boolean }) {
+  const [reports, setReports] = useState<EvaluationReportDto[]>([]);
+  const [plans, setPlans] = useState<ImprovementPlanDto[]>([]);
+  const [status, setStatus] = useState("等待审稿");
+  const [busy, setBusy] = useState(false);
+  const latest = reports[0] ?? null;
+  const latestPlan = plans[0] ?? null;
+
+  useEffect(() => {
+    let active = true;
+    setStatus("正在读取审稿记录...");
+    Promise.all([
+      getJson<{ items: EvaluationReportDto[] }>(`/api/assets/${props.asset.id}/evaluations`),
+      getJson<{ items: ImprovementPlanDto[] }>(`/api/assets/${props.asset.id}/improvement-plans`)
+    ])
+      .then(([evaluationResponse, planResponse]) => {
+        if (!active) return;
+        setReports(evaluationResponse.items);
+        setPlans(planResponse.items);
+        setStatus(evaluationResponse.items.length > 0 ? "已读取最近审稿" : "暂无 AI 审稿记录");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setStatus(error instanceof Error ? error.message : "审稿记录读取失败");
+      });
+    return () => {
+      active = false;
+    };
+  }, [props.asset.id]);
+
+  async function evaluate() {
+    setBusy(true);
+    setStatus("AI 正在审稿...");
+    try {
+      const response = await postJson<{ evaluationReport: EvaluationReportDto }>(
+        `/api/assets/${props.asset.id}/evaluate`,
+        {
+          metadata: {
+            source: "asset_detail_drawer"
+          }
+        }
+      );
+      setReports((current) => [response.evaluationReport, ...current]);
+      setStatus("AI 审稿已完成");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "AI 审稿失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createPlan() {
+    if (!latest) return;
+    setBusy(true);
+    setStatus("正在生成改稿方案...");
+    try {
+      const response = await postJson<{ improvementPlan: ImprovementPlanDto }>(
+        `/api/evaluation-reports/${latest.id}/improvement-plan`,
+        {
+          metadata: {
+            source: "asset_detail_drawer"
+          }
+        }
+      );
+      setPlans((current) => [response.improvementPlan, ...current]);
+      setStatus("改稿方案已生成，等待确认");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "改稿方案生成失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyPlan(plan: ImprovementPlanDto) {
+    setBusy(true);
+    setStatus("正在应用改稿方案...");
+    try {
+      const response = await postJson<{
+        improvementPlan: ImprovementPlanDto;
+        promptArtifact: PromptArtifactDto | null;
+        project: ProjectDto;
+      }>(`/api/improvement-plans/${plan.id}/apply`, {
+        applyPromptDelta: true,
+        applyMatrixDelta: true,
+        metadata: {
+          source: "asset_detail_drawer"
+        }
+      });
+      setPlans((current) => [response.improvementPlan, ...current.filter((item) => item.id !== response.improvementPlan.id)]);
+      setStatus(
+        response.promptArtifact
+          ? `已应用方案并生成 Prompt v${response.promptArtifact.version}`
+          : "已应用方案"
+      );
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "改稿方案应用失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function regenerateFromPlan(plan: ImprovementPlanDto) {
+    setBusy(true);
+    setStatus("正在用改稿 Prompt 重新入队...");
+    try {
+      const response = await postJson<{
+        improvementPlan: ImprovementPlanDto;
+        promptArtifact: PromptArtifactDto;
+        generationJob: { id: string; estimatedReadyAt: string | null };
+      }>(`/api/improvement-plans/${plan.id}/regenerate`, {
+        mode: "standard",
+        metadata: {
+          source: "asset_detail_drawer"
+        }
+      });
+      setPlans((current) => [response.improvementPlan, ...current.filter((item) => item.id !== response.improvementPlan.id)]);
+      setStatus(`已重新入队：${response.generationJob.id}`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "重新入队失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="feedback-panel">
+      <div className="feedback-panel-head">
+        <strong>AI 审稿</strong>
+        <span>{status}</span>
+      </div>
+      {latest ? (
+        <>
+          <div className="asset-detail-list">
+            <div>
+              <span>综合评分</span>
+              <strong>{Math.round(latest.scoreOverall)}</strong>
+            </div>
+            <div>
+              <span>推荐策略</span>
+              <strong>{evaluationStrategyLabel(latest.recommendedStrategy)}</strong>
+            </div>
+            {evaluationScoreEntries(latest).map(([label, value]) => (
+              <div key={label}>
+                <span>{label}</span>
+                <strong>{Math.round(value)}</strong>
+              </div>
+            ))}
+          </div>
+          {latest.problemTags.length > 0 ? (
+            <div className="feedback-tag-row">
+              {latest.problemTags.map((tag) => (
+                <span className="status-badge archived" key={tag}>
+                  {tag}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <EvaluationList title="优点" items={latest.strengths} />
+          <EvaluationList title="问题" items={latest.issues} />
+          <EvaluationList title="改稿建议" items={latest.improvementSuggestions} />
+        </>
+      ) : (
+        <p>还没有审稿报告。可先让 AI 从创作定位、画面完成度、角色一致性和交付可用性做一次快速评估。</p>
+      )}
+      <div className="feedback-actions">
+        <Button variant="primary" onClick={() => void evaluate()} disabled={busy || props.disabled}>
+          {busy ? "审稿中..." : "开始 AI 审稿"}
+        </Button>
+        <Button onClick={() => void createPlan()} disabled={busy || props.disabled || !latest}>
+          生成改稿方案
+        </Button>
+      </div>
+      {latestPlan ? (
+        <ImprovementPlanPreview
+          plan={latestPlan}
+          busy={busy || props.disabled}
+          onApply={() => void applyPlan(latestPlan)}
+          onRegenerate={() => void regenerateFromPlan(latestPlan)}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function ImprovementPlanPreview(props: {
+  plan: ImprovementPlanDto;
+  busy?: boolean;
+  onApply: () => void;
+  onRegenerate: () => void;
+}) {
+  const matrixItems = flattenMatrixDelta(props.plan.matrixDelta);
+  return (
+    <div className="asset-metadata">
+      <strong>{props.plan.title}</strong>
+      <p>{props.plan.summary}</p>
+      <div className="asset-detail-list">
+        <div>
+          <span>状态</span>
+          <strong>{props.plan.status === "applied" ? "已应用" : "待确认"}</strong>
+        </div>
+        <div>
+          <span>策略</span>
+          <strong>{evaluationStrategyLabel(props.plan.strategy)}</strong>
+        </div>
+        <div>
+          <span>应用 Prompt</span>
+          <code>{props.plan.appliedPromptArtifactId ?? "-"}</code>
+        </div>
+        <div>
+          <span>重新生成 Job</span>
+          <code>{readLatestRegenerationJobId(props.plan) ?? "-"}</code>
+        </div>
+      </div>
+      <EvaluationList title="Prompt 正向增量" items={props.plan.promptDelta.positiveAdditions} />
+      <EvaluationList title="Prompt 负向增量" items={props.plan.promptDelta.negativeAdditions} />
+      <EvaluationList title="Matrix 增量" items={matrixItems} />
+      <div className="feedback-actions">
+        <Button variant="primary" onClick={props.onApply} disabled={props.busy || props.plan.status === "applied"}>
+          {props.plan.status === "applied" ? "方案已应用" : "确认应用方案"}
+        </Button>
+        <Button onClick={props.onRegenerate} disabled={props.busy || props.plan.status !== "applied"}>
+          重新入队生成
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function EvaluationList(props: { title: string; items: string[] }) {
+  if (props.items.length === 0) return null;
+  return (
+    <div className="asset-metadata">
+      <strong>{props.title}</strong>
+      <ul>
+        {props.items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function evaluationScoreEntries(report: EvaluationReportDto): Array<[string, number]> {
+  return [
+    ["定位匹配", report.scores.briefAlignment],
+    ["画面质量", report.scores.visualQuality],
+    ["角色一致性", report.scores.characterConsistency],
+    ["叙事清晰", report.scores.narrativeClarity],
+    ["Prompt 遵循", report.scores.promptAdherence],
+    ["交付可用", report.scores.commercialUsability]
+  ];
+}
+
+function evaluationStrategyLabel(strategy: EvaluationReportDto["recommendedStrategy"]) {
+  const labels: Record<EvaluationReportDto["recommendedStrategy"], string> = {
+    none: "保留当前版本",
+    retry_same_prompt: "重试同 Prompt",
+    revise_prompt: "修改 Prompt",
+    new_variation: "生成新变体",
+    manual_review: "人工复核"
+  };
+  return labels[strategy];
+}
+
+function flattenMatrixDelta(delta: Record<string, unknown>) {
+  const items: string[] = [];
+  for (const [section, value] of Object.entries(delta)) {
+    if (!isPlainRecord(value)) continue;
+    for (const [field, fieldValue] of Object.entries(value)) {
+      if (!Array.isArray(fieldValue)) continue;
+      for (const item of fieldValue) {
+        if (typeof item === "string" && item.trim()) items.push(`${section}.${field}: ${item.trim()}`);
+      }
+    }
+  }
+  return items;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function readLatestRegenerationJobId(plan: ImprovementPlanDto) {
+  const value = plan.metadata.latestRegenerationJobId;
+  return typeof value === "string" ? value : null;
 }
 
 type AssetNavigation = {

@@ -253,6 +253,66 @@ assert.equal(firstAssetResponse.ok, true);
 assert.match(firstAssetResponse.headers.get("content-type") ?? "", /image\/png/);
 assert.ok((await firstAssetResponse.arrayBuffer()).byteLength > 0);
 
+const evaluationResponse = await post(`/api/assets/${generatedAssets[0].id}/evaluate`, {
+  metadata: { smoke: true, runId }
+});
+assert.equal(evaluationResponse.evaluationReport.assetId, generatedAssets[0].id);
+assert.equal(evaluationResponse.evaluationReport.generationJobId, generatedAssets[0].generationJobId);
+assert.equal(evaluationResponse.evaluationReport.promptArtifactId, generatedAssets[0].promptArtifactId);
+assert.ok(evaluationResponse.evaluationReport.scoreOverall > 0);
+assert.ok(evaluationResponse.evaluationReport.improvementSuggestions.length >= 1);
+const assetEvaluations = await get(`/api/assets/${generatedAssets[0].id}/evaluations`);
+assert.ok(assetEvaluations.items.some((item) => item.id === evaluationResponse.evaluationReport.id));
+const projectEvaluations = await get(`/api/projects/${project.id}/evaluations`);
+assert.ok(projectEvaluations.items.some((item) => item.id === evaluationResponse.evaluationReport.id));
+const improvementPlanResponse = await post(
+  `/api/evaluation-reports/${evaluationResponse.evaluationReport.id}/improvement-plan`,
+  {
+    metadata: { smoke: true, runId }
+  }
+);
+assert.equal(improvementPlanResponse.improvementPlan.evaluationReportId, evaluationResponse.evaluationReport.id);
+assert.equal(improvementPlanResponse.improvementPlan.assetId, generatedAssets[0].id);
+assert.ok(improvementPlanResponse.improvementPlan.promptDelta.positiveAdditions.length >= 1);
+assert.ok(Object.keys(improvementPlanResponse.improvementPlan.matrixDelta).length >= 1);
+const applyPlanResponse = await post(`/api/improvement-plans/${improvementPlanResponse.improvementPlan.id}/apply`, {
+  applyPromptDelta: true,
+  applyMatrixDelta: true,
+  metadata: { smoke: true, runId }
+});
+assert.equal(applyPlanResponse.improvementPlan.status, "applied");
+assert.ok(applyPlanResponse.promptArtifact.id);
+assert.equal(applyPlanResponse.promptArtifact.parameters.improvement_plan_id, improvementPlanResponse.improvementPlan.id);
+assert.ok(applyPlanResponse.project.metadata.creativeDetailMatrix);
+const regenerateResponse = await post(`/api/improvement-plans/${improvementPlanResponse.improvementPlan.id}/regenerate`, {
+  mode: "standard",
+  metadata: { smoke: true, runId }
+});
+assert.equal(regenerateResponse.promptArtifact.id, applyPlanResponse.promptArtifact.id);
+assert.equal(regenerateResponse.generationJob.promptArtifactId, applyPlanResponse.promptArtifact.id);
+assert.equal(regenerateResponse.improvementPlan.metadata.latestRegenerationJobId, regenerateResponse.generationJob.id);
+const regenerateWorker = spawnSync("pnpm", ["worker:once"], {
+  cwd: repoRoot,
+  encoding: "utf8",
+  env: {
+    ...process.env,
+    AI_IMAGE_GENERATION_MOCK: "true"
+  }
+});
+assert.equal(regenerateWorker.status, 0, regenerateWorker.stderr || regenerateWorker.stdout);
+const regeneratedJobDetail = await get(`/api/generation-jobs/${regenerateResponse.generationJob.id}`);
+assert.equal(regeneratedJobDetail.generationJob.status, "completed");
+assert.equal(regeneratedJobDetail.assets.length, 1);
+assert.equal(regeneratedJobDetail.assets[0].promptArtifactId, applyPlanResponse.promptArtifact.id);
+const assetPlans = await get(`/api/assets/${generatedAssets[0].id}/improvement-plans`);
+assert.ok(assetPlans.items.some((item) => item.id === improvementPlanResponse.improvementPlan.id));
+const creativeGraph = await get(`/api/projects/${project.id}/creative-graph`);
+assert.ok(creativeGraph.summary.edgeCount >= 1);
+assert.ok(creativeGraph.summary.nodesByType.evaluation_report >= 1);
+assert.ok(creativeGraph.summary.nodesByType.improvement_plan >= 1);
+assert.ok(creativeGraph.summary.edgesByRelation.reviewed_by >= 1);
+assert.ok(creativeGraph.summary.edgesByRelation.improves >= 1);
+
 const deletedAsset = await del(`/api/assets/${generatedAssets[0].id}`, {
   deleteSummary: "Smoke validates deleted asset purge dry-run."
 });
@@ -442,6 +502,17 @@ console.log(
         projectRuns: projectWorkflowRuns.items.length,
         completedJobSteps: completedJobSteps.map((step) => step.stepKey),
         failedJobRuns: failedJobWorkflow.items.length
+      },
+      evaluationSmoke: {
+        reportId: evaluationResponse.evaluationReport.id,
+        scoreOverall: evaluationResponse.evaluationReport.scoreOverall,
+        recommendedStrategy: evaluationResponse.evaluationReport.recommendedStrategy,
+        improvementPlanId: improvementPlanResponse.improvementPlan.id,
+        appliedPromptArtifactId: applyPlanResponse.promptArtifact.id,
+        regenerationJobId: regenerateResponse.generationJob.id,
+        regeneratedAssetId: regeneratedJobDetail.assets[0].id,
+        graphNodes: creativeGraph.summary.nodeCount,
+        graphEdges: creativeGraph.summary.edgeCount
       },
       feedbackSummary: feedbackSummary.summary,
       failedRetryBatchId: failedBatchResponse.batch.id,

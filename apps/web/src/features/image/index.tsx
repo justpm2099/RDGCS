@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { CreativeDetailLevel, CreativeDetailMatrix } from "@rdgcs/core";
 
 import { postJson } from "../../api/http";
+import { CreativeLineagePanel } from "../../components/CreativeLineagePanel";
 import { AddTagControl, Button, Drawer, EmptyState, PageHeader, SubTabs } from "../../components/ui";
 import { buildInitialCreativeDetailMatrix, joinMatrixValues, splitMatrixInput } from "../../creativeDetailMatrix";
 import { ContentAssetPicker } from "../content/ContentAssetPicker";
@@ -568,6 +569,17 @@ export function PromptEditorPanel(props: WorkbenchViewProps) {
               </>
             }
           >
+            <CreativeLineagePanel
+              projectId={props.promptArtifact.projectId ?? props.project?.id}
+              focus={{
+                id: props.promptArtifact.id,
+                type: "prompt_artifact",
+                label: props.promptArtifact.title ?? `Prompt v${props.promptArtifact.version}`
+              }}
+              title="Prompt 来源链路"
+              emptyDescription="编译、生成、审稿或改稿后，会显示当前 Prompt 的来源和后续任务。"
+              className="panel-detail-section"
+            />
             <div className="drawer-prompt-editor">
               <label>
                 版本标题

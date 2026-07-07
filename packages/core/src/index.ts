@@ -608,6 +608,57 @@ export const CreateFeedbackRequestSchema = z
   });
 export type CreateFeedbackRequest = z.infer<typeof CreateFeedbackRequestSchema>;
 
+export const EvaluationStatusSchema = z.enum(["completed", "failed"]);
+export type EvaluationStatus = z.infer<typeof EvaluationStatusSchema>;
+
+export const EvaluationRecommendedStrategySchema = FeedbackRegenerateStrategySchema;
+export type EvaluationRecommendedStrategy = z.infer<typeof EvaluationRecommendedStrategySchema>;
+
+export const EvaluationScoresSchema = z.object({
+  briefAlignment: z.number().min(0).max(100),
+  visualQuality: z.number().min(0).max(100),
+  characterConsistency: z.number().min(0).max(100),
+  narrativeClarity: z.number().min(0).max(100),
+  promptAdherence: z.number().min(0).max(100),
+  commercialUsability: z.number().min(0).max(100)
+});
+export type EvaluationScores = z.infer<typeof EvaluationScoresSchema>;
+
+export const CreateEvaluationReportRequestSchema = z.object({
+  force: z.boolean().default(false),
+  metadata: z.record(z.unknown()).default({})
+});
+export type CreateEvaluationReportRequest = z.infer<typeof CreateEvaluationReportRequestSchema>;
+
+export const ImprovementPlanStatusSchema = z.enum(["draft", "applied", "rejected"]);
+export type ImprovementPlanStatus = z.infer<typeof ImprovementPlanStatusSchema>;
+
+export const CreateImprovementPlanRequestSchema = z.object({
+  metadata: z.record(z.unknown()).default({})
+});
+export type CreateImprovementPlanRequest = z.infer<typeof CreateImprovementPlanRequestSchema>;
+
+export const ApplyImprovementPlanRequestSchema = z.object({
+  applyPromptDelta: z.boolean().default(true),
+  applyMatrixDelta: z.boolean().default(true),
+  metadata: z.record(z.unknown()).default({})
+});
+export type ApplyImprovementPlanRequest = z.infer<typeof ApplyImprovementPlanRequestSchema>;
+
+export const RegenerateImprovementPlanRequestSchema = z.object({
+  route: z.string().optional(),
+  mode: z.enum(["draft", "intent", "standard", "final"]).optional(),
+  size: z.string().optional(),
+  quality: z.string().optional(),
+  background: z.string().optional(),
+  format: z.string().optional(),
+  priority: z.number().int().min(-100).max(100).default(0),
+  scheduledAt: z.string().datetime().optional(),
+  maxAttempts: z.number().int().min(1).max(5).default(2),
+  metadata: z.record(z.unknown()).default({})
+});
+export type RegenerateImprovementPlanRequest = z.infer<typeof RegenerateImprovementPlanRequestSchema>;
+
 export const AssetStatusSchema = z.enum(["active", "archived", "deleted"]);
 export type AssetStatus = z.infer<typeof AssetStatusSchema>;
 

@@ -20,7 +20,7 @@ RDGCS 要解决的是：把普通用户的自然语言需求，转成可交互�
 -> 历史版本复用与二次修改
 ```
 
-当前优先级：图片/漫画主闭环已进入稳定产品化；P2 视频、短剧、导出和反馈闭环已收口，P3 Docker Compose、VPS 部署文档、Cloudflare 兼容迁移文档、日志观测和 Workflow run/step 审计已完成。当前确认单用户模式，P3-005 用户与权限暂停；CONTENT-001 至 CONTENT-005 已完成，CONTENT-006 来源/license/风险过滤在研究学习阶段暂停。QUALITY 创作定位与细节矩阵阶段已完成 QUALITY-001 至 QUALITY-007：项目创建已支持作品用途/受众/平台/细腻等级，图片工作区已支持创作细节矩阵编辑与保存，图片 Prompt Compiler 已接入 Profile + Matrix，并完成“四季人生”用途对比验证。创建项目体验已修复：手动创建跳过慢速 AI intent，提交后关闭 Wizard 并在顶部显示后台计时与完成/失败通知。左侧导航已移除“当前项目”卡片，按起点、创作流程、生产管理、资源与配置分组；当前项目上下文只保留在顶部栏。Markdown 文档已归类到 `docs/product`、`docs/tasks`、`docs/ui`、`docs/architecture`、`docs/deployment`、`docs/operations`、`docs/validation`、`docs/research`。下一步可进入真实图质量迭代、历史扩展池任务，或按用户选择继续拆分新任务块。
+当前优先级：图片/漫画主闭环已进入稳定产品化；P2 视频、短剧、导出和反馈闭环已收口，P3 Docker Compose、VPS 部署文档、Cloudflare 兼容迁移文档、日志观测和 Workflow run/step 审计已完成。当前确认单用户模式，P3-005 用户与权限暂停；CONTENT-001 至 CONTENT-005 已完成，CONTENT-006 来源/license/风险过滤在研究学习阶段暂停。QUALITY 创作定位与细节矩阵阶段已完成 QUALITY-001 至 QUALITY-007：项目创建已支持作品用途/受众/平台/细腻等级，图片工作区已支持创作细节矩阵编辑与保存，图片 Prompt Compiler 已接入 Profile + Matrix，并完成“四季人生”用途对比验证。创建项目体验已修复：手动创建跳过慢速 AI intent，提交后关闭 Wizard 并在顶部显示后台计时与完成/失败通知。左侧导航已移除“当前项目”卡片，按起点、创作流程、生产管理、资源与配置分组；当前项目上下文只保留在顶部栏。Markdown 文档已归类到 `docs/product`、`docs/tasks`、`docs/ui`、`docs/architecture`、`docs/deployment`、`docs/operations`、`docs/validation`、`docs/research`。已新增 `docs/tasks/Creative OS 优化任务拆解.md`，并完成 Creative Graph MVP、Evaluation Agent MVP 和 Improve Plan MVP 第一段：`creative_graph_edges`、`evaluation_reports`、`improvement_plans`、graph projection API、mock evaluator、评价 API、资产 Drawer “AI 审稿”面板，以及审稿建议转 Prompt/Matrix 改稿方案、确认应用并用新 Prompt 重新入队生成。Dashboard 已新增“创作脉络”摘要和项目级 Creative Timeline，资产/Prompt/任务 Drawer 已通过共享 `CreativeLineagePanel` 展示当前节点上下游关系与相邻延展。下一步建议继续增强 graph 节点详情跳转，或推进 COS-M2 Version Intelligence 的版本关系写入规范。
 
 ## 2. 当前技术栈
 
@@ -83,6 +83,7 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 - 已创建 UI 完整任务列表：`docs/ui/UI完整任务列表.md`
 - 已创建 UI 迁移基线：`docs/ui/UI迁移基线.md`
 - 已创建漫画 Batch 产品化任务拆解：`docs/tasks/漫画Batch产品化任务拆解.md`
+- 已创建 Creative OS 优化任务拆解：`docs/tasks/Creative OS 优化任务拆解.md`
 
 ### 4.2 基础项目骨架
 

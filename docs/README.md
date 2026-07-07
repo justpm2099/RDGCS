@@ -14,6 +14,7 @@
 - `tasks/漫画Batch产品化任务拆解.md`：漫画 Batch 产品化任务。
 - `tasks/素材内容库增强任务拆解.md`：素材内容库增强任务。
 - `tasks/创作定位与细节矩阵任务拆解.md`：Creative Profile 与 Detail Matrix 任务。
+- `tasks/Creative OS 优化任务拆解.md`：Creative Graph、Evaluation Agent、Version Intelligence 优化任务。
 
 ## UI
 
