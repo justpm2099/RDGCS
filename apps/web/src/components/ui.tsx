@@ -65,11 +65,6 @@ export function TopToolbar(props: {
   description: string;
   project: ProjectDto | null;
   status: string;
-  loading: boolean;
-  onOpenProject: () => void;
-  onOpenIntent: () => void;
-  onRefresh: () => void;
-  canRefresh: boolean;
 }) {
   return (
     <div className="toolbar-shell">
@@ -80,15 +75,6 @@ export function TopToolbar(props: {
       <div className="toolbar-context">
         <span>{props.project?.title ?? "未创建项目"}</span>
         <small>{props.status}</small>
-      </div>
-      <div className="toolbar-actions">
-        <Button onClick={props.onOpenProject}>新建项目</Button>
-        <Button variant="primary" onClick={props.onOpenIntent}>
-          AI 解析需求
-        </Button>
-        <Button onClick={props.onRefresh} disabled={props.loading || !props.canRefresh}>
-          刷新
-        </Button>
       </div>
     </div>
   );

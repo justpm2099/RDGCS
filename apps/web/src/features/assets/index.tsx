@@ -8,6 +8,8 @@ import { assetStatusLabel, formatBytes, formatDateTime } from "../../utils";
 import { assetStageLabel, buildAssetWorkflowGroups, filterAssets, isDraftAsset } from "./mappers";
 import type { AssetFilters } from "./types";
 
+const MOCK_IMAGE_SIZE_LIMIT_BYTES = 100;
+
 export function AssetGalleryPanel(props: WorkbenchViewProps) {
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [filters, setFilters] = useState<AssetFilters>({
@@ -159,10 +161,12 @@ export function DraftBoxPanel(props: WorkbenchViewProps) {
     void loadGlobalAssets();
   }, [loadGlobalAssets]);
 
-  const imageAssets = useMemo(
+  const rawImageAssets = useMemo(
     () => (globalAssets.length > 0 ? globalAssets : props.assetGallery.filter((asset) => asset.type === "image")),
     [globalAssets, props.assetGallery]
   );
+  const imageAssets = useMemo(() => rawImageAssets.filter(isVisibleDraftBoxAsset), [rawImageAssets]);
+  const hiddenMockCount = rawImageAssets.length - imageAssets.length;
   const selectedAsset = useMemo(
     () => imageAssets.find((asset) => asset.id === selectedAssetId) ?? null,
     [imageAssets, selectedAssetId]
@@ -198,6 +202,9 @@ export function DraftBoxPanel(props: WorkbenchViewProps) {
         }
       />
       {loadError ? <p className="status-line">{loadError}</p> : null}
+      {hiddenMockCount > 0 ? (
+        <p className="status-line">已隐藏 {hiddenMockCount} 个 mock/空白测试样本。</p>
+      ) : null}
       {imageAssets.length > 0 ? (
           <>
             <div className="draftbox-summary">
@@ -283,6 +290,19 @@ export function DraftBoxPanel(props: WorkbenchViewProps) {
       />
     </section>
   );
+}
+
+function isVisibleDraftBoxAsset(asset: AssetDto) {
+  if (asset.type !== "image") {
+    return false;
+  }
+  if (asset.metadata.mock === true || asset.metadata.smoke === true) {
+    return false;
+  }
+  if ((asset.fileSizeBytes ?? 0) > 0 && (asset.fileSizeBytes ?? 0) <= MOCK_IMAGE_SIZE_LIMIT_BYTES) {
+    return false;
+  }
+  return true;
 }
 
 function AssetFilterBar(props: {

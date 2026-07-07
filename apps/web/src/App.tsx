@@ -23,11 +23,6 @@ export function App() {
             description={controller.activeNavItem.description}
             project={controller.project}
             status={controller.status}
-            loading={controller.loading}
-            onOpenProject={() => controller.viewProps.setActiveModal("project")}
-            onOpenIntent={() => controller.viewProps.setActiveModal("intent")}
-            onRefresh={controller.viewProps.actions.refreshProjectHistory}
-            canRefresh={Boolean(controller.project)}
           />
         }
       >

@@ -206,6 +206,9 @@ export function VideoPromptView(props: WorkbenchViewProps) {
               <Button onClick={() => void exportVideoPromptPack("provider_pack")} disabled={busy || !latestVideoArtifact}>
                 导出模型包
               </Button>
+              <Button onClick={props.actions.refreshProjectHistory} disabled={busy || !props.project}>
+                刷新结果
+              </Button>
               <Button variant="primary" onClick={() => setEditorOpen(true)} disabled={busy || !activePack}>
                 编辑镜头列表
               </Button>

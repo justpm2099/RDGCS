@@ -176,7 +176,7 @@ textarea {
 
 .toolbar-shell {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 280px) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 320px);
   gap: 16px;
   align-items: center;
   min-height: 68px;
