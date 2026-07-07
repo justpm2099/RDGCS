@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import type { IntentAnalysis } from "@rdgcs/core";
+import type { CreativeDetailMatrix, IntentAnalysis } from "@rdgcs/core";
 
-import { getJson, postJson } from "../api/http";
+import { getJson, patchJson, postJson } from "../api/http";
+import { buildInitialCreativeDetailMatrix, readProjectCreativeDetailMatrix } from "../creativeDetailMatrix";
 import { useAssetActions } from "../features/assets/useAssetActions";
 import { useComicActions } from "../features/comic/useComicActions";
 import { useFeedbackActions } from "../features/feedback/useFeedbackActions";
@@ -41,6 +42,9 @@ export function useWorkbenchController() {
   const [analysis, setAnalysis] = useState<IntentAnalysis | null>(null);
   const [tagDraft, setTagDraft] = useState<Record<string, string[]>>({});
   const [tagSet, setTagSet] = useState<TagSetDto | null>(null);
+  const [creativeDetailMatrix, setCreativeDetailMatrix] = useState<CreativeDetailMatrix>(() =>
+    buildInitialCreativeDetailMatrix(null, {})
+  );
   const [promptArtifact, setPromptArtifact] = useState<PromptArtifactDto | null>(null);
   const [promptHistory, setPromptHistory] = useState<PromptArtifactDto[]>([]);
   const [aiConfig, setAiConfig] = useState<AiCenterConfigDto | null>(null);
@@ -83,6 +87,8 @@ export function useWorkbenchController() {
   const [comicStoryboard, setComicStoryboard] = useState<ComicPanelDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("等待输入需求");
+  const [workflowStartedAt, setWorkflowStartedAt] = useState<number | null>(null);
+  const [workflowClock, setWorkflowClock] = useState(Date.now());
   const {
     notifications,
     pushNotification,
@@ -204,6 +210,12 @@ export function useWorkbenchController() {
   }, []);
 
   useEffect(() => {
+    if (!workflowStartedAt) return;
+    const timer = window.setInterval(() => setWorkflowClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [workflowStartedAt]);
+
+  useEffect(() => {
     const seed = readWorkbenchSeed();
     if (!seed) return;
 
@@ -212,6 +224,7 @@ export function useWorkbenchController() {
     setAnalysis(seed.analysis);
     setTagDraft(seed.tagDraft ?? seed.analysis.suggested_tags ?? {});
     setTagSet(seed.tagSet ?? null);
+    setCreativeDetailMatrix(readProjectCreativeDetailMatrix(seed.project, seed.tagDraft ?? seed.analysis.suggested_tags ?? {}));
     setPromptArtifact(seed.promptArtifact ?? null);
     setPromptHistory(seed.promptHistory ?? (seed.promptArtifact ? [seed.promptArtifact] : []));
     setGeneratedAssets([]);
@@ -248,10 +261,14 @@ export function useWorkbenchController() {
     const normalizedRawInput = (input.rawInput ?? rawInput).trim();
     if (!normalizedRawInput) return;
     setLoading(true);
+    setWorkflowStartedAt(Date.now());
+    setWorkflowClock(Date.now());
+    setActiveModal(null);
     setProject(null);
     setIntentSession(null);
     setAnalysis(null);
     setTagSet(null);
+    setCreativeDetailMatrix(buildInitialCreativeDetailMatrix(null, {}));
     setPromptArtifact(null);
     setPromptHistory([]);
     setAssistantReply("");
@@ -267,11 +284,15 @@ export function useWorkbenchController() {
     setComicCharacterVersionId(null);
     resetNotifications();
     resetJobStatusMemory();
-    setStatus("AI 正在解析需求...");
+    setStatus(input.creationMode === "manual" ? "项目创建已提交，正在后台初始化..." : "项目创建已提交，正在后台解析需求...");
+    pushNotification({
+      type: "info",
+      title: "项目创建已提交",
+      description: "创建流程已转入后台执行，可继续查看页面状态。"
+    });
 
     try {
-      setStatus("正在创建项目...");
-      setStatus("正在保存意图会话...");
+      setStatus(input.creationMode === "manual" ? "正在创建项目..." : "AI 正在解析需求...");
       const session = await createWorkflowProject(input, rawInput);
       if (!session) return;
 
@@ -279,14 +300,25 @@ export function useWorkbenchController() {
       setIntentSession(session.intentSession);
       setAnalysis(session.analysis);
       setTagDraft(session.analysis.suggested_tags ?? {});
+      setCreativeDetailMatrix(readProjectCreativeDetailMatrix(session.project, session.analysis.suggested_tags ?? {}));
       setRawInput(session.normalizedRawInput);
-      setActiveModal(null);
       setActiveView(viewForProjectType(session.analysis.content_type));
       setStatus("请确认或编辑标签");
+      pushNotification({
+        type: "success",
+        title: "项目创建完成",
+        description: `已进入「${session.project.title}」，可以继续确认标签和编译 Prompt。`
+      });
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "解析失败");
+      pushNotification({
+        type: "error",
+        title: "项目创建失败",
+        description: error instanceof Error ? error.message : "创建流程未完成，请重试。"
+      });
     } finally {
       setLoading(false);
+      setWorkflowStartedAt(null);
     }
   }
 
@@ -323,6 +355,7 @@ export function useWorkbenchController() {
       setAnalysis(null);
       setTagSet(snapshot.tagSet);
       setTagDraft(snapshot.tagDraft);
+      setCreativeDetailMatrix(readProjectCreativeDetailMatrix(snapshot.project, snapshot.tagDraft));
       setPromptArtifact(snapshot.promptArtifact);
       setPromptHistory(snapshot.promptHistory);
       setGeneratedAssets([]);
@@ -347,12 +380,34 @@ export function useWorkbenchController() {
     }
   }
 
+  async function saveCreativeDetailMatrix() {
+    if (!project) return;
+    setLoading(true);
+    setStatus("正在保存创作细节矩阵...");
+
+    try {
+      const updated = await patchJson<ProjectDto>(`/api/projects/${project.id}`, {
+        metadata: {
+          creativeDetailMatrix
+        }
+      });
+      setProject(updated);
+      setCreativeDetailMatrix(readProjectCreativeDetailMatrix(updated, tagDraft));
+      setStatus("创作细节矩阵已保存");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "创作细节矩阵保存失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const preview = useMemo(
     () => ({
       project,
       intentSession,
       analysis,
       tagSet,
+      creativeDetailMatrix,
       promptArtifact,
       promptHistory: promptHistory.map((item) => ({
         id: item.id,
@@ -397,6 +452,7 @@ export function useWorkbenchController() {
       intentSession,
       project,
       projectAssets.length,
+      creativeDetailMatrix,
       promptArtifact,
       promptHistory,
       comicStoryboard,
@@ -412,6 +468,7 @@ export function useWorkbenchController() {
     startWorkflow,
     openProject,
     syncProject: setProject,
+    saveCreativeDetailMatrix,
     saveTagSet: imageActions.saveTagSet,
     confirmTagSet: imageActions.confirmTagSet,
     compileImagePrompt: imageActions.compileImagePrompt,
@@ -447,10 +504,14 @@ export function useWorkbenchController() {
     dismissNotification
   };
 
+  const displayStatus = workflowStartedAt
+    ? `${status} · ${formatElapsedSeconds(Math.max(0, Math.floor((workflowClock - workflowStartedAt) / 1000)))}`
+    : status;
+
   const viewProps: WorkbenchViewProps = {
     activeNavItem,
     loading,
-    status,
+    status: displayStatus,
     rawInput,
     setRawInput,
     project,
@@ -460,6 +521,8 @@ export function useWorkbenchController() {
     setTagDraft,
     tagSet,
     setTagSet,
+    creativeDetailMatrix,
+    setCreativeDetailMatrix,
     promptArtifact,
     setPromptArtifact,
     promptHistory,
@@ -535,8 +598,14 @@ export function useWorkbenchController() {
     activeNavItem,
     project,
     aiConfig,
-    status,
+    status: displayStatus,
     loading,
     viewProps
   };
+}
+
+function formatElapsedSeconds(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }

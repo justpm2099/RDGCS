@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { creativeProfilePresets, type CreativeDetailLevel, type CreativeProfile } from "@rdgcs/core";
 
 import { Button, Modal } from "../components/ui";
 import type { ActiveModal, ProjectCreationMode, ProjectDto, WorkflowStartInput } from "../types";
 import { examples } from "../types";
 
-type WizardStep = "method" | "type" | "content" | "review";
+type WizardStep = "method" | "type" | "profile" | "content" | "review";
 
 type CreationMethod = {
   id: ProjectCreationMode;
@@ -93,6 +94,7 @@ export function WorkflowModal(props: {
   const [contentType, setContentType] = useState<ProjectDto["type"]>("image");
   const [projectTitle, setProjectTitle] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
+  const [creativeProfile, setCreativeProfile] = useState<CreativeProfile>(createDefaultCreativeProfile);
 
   const selectedType = useMemo(
     () => contentTypes.find((item) => item.id === contentType) ?? contentTypes[0]!,
@@ -102,12 +104,17 @@ export function WorkflowModal(props: {
     () => creationMethods.find((item) => item.id === creationMode) ?? creationMethods[0]!,
     [creationMode]
   );
+  const selectedProfilePreset = useMemo(
+    () => creativeProfilePresets.find((item) => item.id === creativeProfile.usage) ?? creativeProfilePresets[0]!,
+    [creativeProfile.usage]
+  );
   const rawInput = props.rawInput;
   const effectiveRawInput = buildEffectiveRawInput({
     creationMode,
     contentType,
     projectTitle,
     projectDescription,
+    creativeProfile,
     rawInput
   });
   const canContinue = canContinueStep(step, {
@@ -125,6 +132,7 @@ export function WorkflowModal(props: {
     setContentType("image");
     setProjectTitle("");
     setProjectDescription("");
+    setCreativeProfile(createDefaultCreativeProfile());
     if (!props.rawInput.trim()) props.setRawInput(contentTypes[0]!.sample);
   }, [props.activeModal]);
 
@@ -136,6 +144,10 @@ export function WorkflowModal(props: {
       return;
     }
     if (step === "type") {
+      setStep("profile");
+      return;
+    }
+    if (step === "profile") {
       if ((creationMode === "ai" || creationMode === "template") && !rawInput.trim()) {
         props.setRawInput(selectedType.sample);
       }
@@ -153,6 +165,10 @@ export function WorkflowModal(props: {
       return;
     }
     if (step === "content") {
+      setStep("profile");
+      return;
+    }
+    if (step === "profile") {
       setStep("type");
       return;
     }
@@ -174,13 +190,24 @@ export function WorkflowModal(props: {
     if (!projectTitle.trim()) setProjectTitle(makeTitleFromText(prompt));
   }
 
+  function selectCreativeProfile(presetId: string) {
+    const preset = creativeProfilePresets.find((item) => item.id === presetId);
+    if (!preset) return;
+    setCreativeProfile(cloneCreativeProfile(preset.profile));
+  }
+
+  function updateCreativeProfile<Key extends keyof CreativeProfile>(key: Key, value: CreativeProfile[Key]) {
+    setCreativeProfile((current) => ({ ...current, [key]: value }));
+  }
+
   async function createProject() {
     await props.onStartWorkflow({
       rawInput: effectiveRawInput,
       projectTitle,
       projectDescription,
       contentType,
-      creationMode
+      creationMode,
+      creativeProfile
     });
   }
 
@@ -232,11 +259,65 @@ export function WorkflowModal(props: {
             onSelect={(value) => selectType(value as ProjectDto["type"])}
           />
         ) : null}
+        {step === "profile" ? (
+          <div className="wizard-content-step">
+            <div className="wizard-summary-strip">
+              <span>{selectedType.label}</span>
+              <strong>{selectedProfilePreset.label}</strong>
+            </div>
+            <OptionGrid
+              items={creativeProfilePresets}
+              selectedId={creativeProfile.usage}
+              onSelect={selectCreativeProfile}
+            />
+            <div className="creative-profile-fields">
+              <label>
+                目标受众
+                <input
+                  value={creativeProfile.audience}
+                  onChange={(event) => updateCreativeProfile("audience", event.target.value)}
+                />
+              </label>
+              <label>
+                发布平台 / 使用场景
+                <input
+                  value={creativeProfile.platform}
+                  onChange={(event) => updateCreativeProfile("platform", event.target.value)}
+                />
+              </label>
+              <label>
+                表达语气
+                <input value={creativeProfile.tone} onChange={(event) => updateCreativeProfile("tone", event.target.value)} />
+              </label>
+              <label>
+                细腻等级
+                <select
+                  value={creativeProfile.detailLevel}
+                  onChange={(event) => updateCreativeProfile("detailLevel", event.target.value as CreativeDetailLevel)}
+                >
+                  <option value="basic">基础</option>
+                  <option value="controlled">可控</option>
+                  <option value="rich">细腻</option>
+                  <option value="director">导演级</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              视觉优先级
+              <input
+                value={creativeProfile.visualPriorities.join("、")}
+                onChange={(event) => updateCreativeProfile("visualPriorities", splitPriorityInput(event.target.value))}
+              />
+            </label>
+          </div>
+        ) : null}
         {step === "content" ? (
           <div className="wizard-content-step">
             <div className="wizard-summary-strip">
               <span>{selectedMethod.label}</span>
-              <strong>{selectedType.label}</strong>
+              <strong>
+                {selectedType.label} / {selectedProfilePreset.label}
+              </strong>
             </div>
             <label>
               项目标题
@@ -290,8 +371,18 @@ export function WorkflowModal(props: {
               <strong>{selectedType.label}</strong>
             </div>
             <div>
+              <span>作品定位</span>
+              <strong>{selectedProfilePreset.label}</strong>
+            </div>
+            <div>
               <span>项目标题</span>
               <strong>{projectTitle.trim() || makeTitleFromText(effectiveRawInput)}</strong>
+            </div>
+            <div>
+              <span>受众 / 平台</span>
+              <strong>
+                {creativeProfile.audience} / {creativeProfile.platform}
+              </strong>
             </div>
             <div className="wizard-review-full">
               <span>初始内容</span>
@@ -308,6 +399,7 @@ function WizardProgress(props: { step: WizardStep }) {
   const steps: Array<{ id: WizardStep; label: string }> = [
     { id: "method", label: "创建方式" },
     { id: "type", label: "项目类型" },
+    { id: "profile", label: "作品定位" },
     { id: "content", label: "初始内容" },
     { id: "review", label: "确认创建" }
   ];
@@ -354,9 +446,9 @@ function canContinueStep(
     effectiveRawInput: string;
   }
 ) {
-  if (step === "method" || step === "type") return true;
+  if (step === "method" || step === "type" || step === "profile") return true;
   if (input.creationMode === "manual") return Boolean(input.projectTitle.trim() || input.rawInput.trim());
-  return Boolean(input.effectiveRawInput.trim());
+  return Boolean(input.projectTitle.trim() || input.rawInput.trim());
 }
 
 function buildEffectiveRawInput(input: {
@@ -364,18 +456,52 @@ function buildEffectiveRawInput(input: {
   contentType: ProjectDto["type"];
   projectTitle: string;
   projectDescription: string;
+  creativeProfile: CreativeProfile;
   rawInput: string;
 }) {
   const rawInput = input.rawInput.trim();
-  if (rawInput) return rawInput;
   const title = input.projectTitle.trim();
   const description = input.projectDescription.trim();
   const typeLabel = contentTypes.find((item) => item.id === input.contentType)?.label ?? "项目";
-  return [`创建${typeLabel}`, title, description].filter(Boolean).join("：");
+  const content = rawInput || [`创建${typeLabel}`, title, description].filter(Boolean).join("：");
+  return [buildCreativeProfileContext(input.creativeProfile), content ? `创作需求：${content}` : ""]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function makeTitleFromText(value: string) {
   const cleaned = value.trim().replace(/\s+/g, " ");
   if (!cleaned) return "Untitled Project";
   return cleaned.length > 24 ? `${cleaned.slice(0, 24)}...` : cleaned;
+}
+
+function createDefaultCreativeProfile() {
+  return cloneCreativeProfile(creativeProfilePresets[0]!.profile);
+}
+
+function cloneCreativeProfile(profile: CreativeProfile): CreativeProfile {
+  return {
+    ...profile,
+    visualPriorities: [...profile.visualPriorities]
+  };
+}
+
+function splitPriorityInput(value: string) {
+  return value
+    .split(/[、,，]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function buildCreativeProfileContext(profile: CreativeProfile) {
+  return [
+    `作品定位：${creativeProfilePresets.find((item) => item.id === profile.usage)?.label ?? profile.usage}`,
+    `目标受众：${profile.audience}`,
+    `发布平台：${profile.platform}`,
+    `表达语气：${profile.tone}`,
+    `细腻等级：${profile.detailLevel}`,
+    profile.visualPriorities.length ? `视觉优先级：${profile.visualPriorities.join("、")}` : ""
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

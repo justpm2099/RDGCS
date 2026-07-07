@@ -13,7 +13,6 @@ export function App() {
           <SidebarNav
             activeView={controller.activeView}
             onChange={controller.viewProps.setActiveView}
-            project={controller.project}
             aiConfig={controller.aiConfig}
           />
         }

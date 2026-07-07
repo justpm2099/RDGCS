@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { IntentAnalysis } from "@rdgcs/core";
+import type { CreativeDetailMatrix, CreativeProfile, IntentAnalysis } from "@rdgcs/core";
 
 export type ProjectDto = {
   id: string;
@@ -7,6 +7,7 @@ export type ProjectDto = {
   title: string;
   description?: string | null;
   status?: string;
+  metadata?: Record<string, unknown>;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -557,6 +558,7 @@ export type WorkbenchActions = {
   startWorkflow: (input?: WorkflowStartInput) => Promise<void>;
   openProject: (projectId: string) => Promise<void>;
   syncProject: (project: ProjectDto) => void;
+  saveCreativeDetailMatrix: () => Promise<void>;
   saveTagSet: () => Promise<void>;
   confirmTagSet: () => Promise<void>;
   compileImagePrompt: () => Promise<void>;
@@ -600,6 +602,7 @@ export type WorkflowStartInput = {
   projectDescription?: string;
   contentType?: ProjectDto["type"];
   creationMode?: ProjectCreationMode;
+  creativeProfile?: CreativeProfile;
 };
 
 export type WorkbenchViewProps = {
@@ -615,6 +618,8 @@ export type WorkbenchViewProps = {
   setTagDraft: Dispatch<SetStateAction<Record<string, string[]>>>;
   tagSet: TagSetDto | null;
   setTagSet: (tagSet: TagSetDto | null) => void;
+  creativeDetailMatrix: CreativeDetailMatrix;
+  setCreativeDetailMatrix: Dispatch<SetStateAction<CreativeDetailMatrix>>;
   promptArtifact: PromptArtifactDto | null;
   setPromptArtifact: (artifact: PromptArtifactDto) => void;
   promptHistory: PromptArtifactDto[];
@@ -707,25 +712,21 @@ export const navGroups: NavGroup[] = [
     id: "production",
     label: "生产管理",
     items: [
-      { id: "queue", label: "任务列表", description: "Job、Batch、重试和结果" },
       { id: "draftbox", label: "草稿箱", description: "所有生成图片和候选草图" },
       { id: "assets", label: "资产库", description: "图片、视频、收藏、归档" },
-      { id: "prompts", label: "Prompt 版本", description: "历史、对比、回滚" }
+      { id: "prompts", label: "Prompt 版本", description: "历史、对比、回滚" },
+      { id: "queue", label: "任务列表", description: "Job、Batch、重试和结果" }
     ]
   },
   {
     id: "reuse",
-    label: "复用资产",
+    label: "资源与配置",
     items: [
       { id: "characters", label: "角色库", description: "角色设定复用" },
       { id: "content", label: "素材库", description: "场景、服装、镜头等" },
-      { id: "templates", label: "模板库", description: "标签和提示词模板" }
+      { id: "templates", label: "模板库", description: "标签和提示词模板" },
+      { id: "aiCenter", label: "AI Center", description: "模型路由和状态" }
     ]
-  },
-  {
-    id: "system",
-    label: "系统设置",
-    items: [{ id: "aiCenter", label: "AI Center", description: "模型路由和状态" }]
   }
 ];
 

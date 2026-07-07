@@ -49,32 +49,29 @@ export async function createWorkflowProject(input: WorkflowStartInput, currentRa
   const normalizedRawInput = workflowInput.trim();
   if (!normalizedRawInput) return null;
 
+  if (input.creationMode === "manual") {
+    const projectType = input.contentType ?? "image";
+    const analysis = buildManualIntentAnalysis(normalizedRawInput, projectType);
+    const project = await createProjectRecord(input, currentRawInput, projectType);
+    const sessionResponse = await createPreAnalyzedIntentSession(project.id, normalizedRawInput, projectType, analysis);
+
+    return {
+      normalizedRawInput,
+      project,
+      intentSession: sessionResponse.intentSession,
+      analysis: sessionResponse.analysis
+    } satisfies WorkflowProjectSession;
+  }
+
   const firstAnalysis = await postJson<IntentAnalysis>("/api/intent/analyze", {
     rawInput: normalizedRawInput,
     contentType: input.contentType
   });
   const projectType = input.contentType ?? firstAnalysis.content_type;
-
-  const project = await postJson<ProjectDto>("/api/projects", {
-    type: projectType,
-    title: input.projectTitle?.trim() || makeProjectTitle(normalizedRawInput),
-    description: input.projectDescription?.trim() || undefined,
-    metadata: {
-      source: "rdgcs-workbench",
-      creationMode: input.creationMode ?? "ai"
-    }
-  });
-
-  const sessionResponse = await postJson<{
-    intentSession: IntentSessionDto;
-    analysis: IntentAnalysis;
-  }>(`/api/projects/${project.id}/intent-sessions`, {
-    rawInput: normalizedRawInput,
-    contentType: projectType,
-    analysis: {
-      ...firstAnalysis,
-      content_type: projectType
-    }
+  const project = await createProjectRecord(input, currentRawInput, projectType);
+  const sessionResponse = await createPreAnalyzedIntentSession(project.id, normalizedRawInput, projectType, {
+    ...firstAnalysis,
+    content_type: projectType
   });
 
   return {
@@ -83,6 +80,55 @@ export async function createWorkflowProject(input: WorkflowStartInput, currentRa
     intentSession: sessionResponse.intentSession,
     analysis: sessionResponse.analysis
   } satisfies WorkflowProjectSession;
+}
+
+async function createProjectRecord(
+  input: WorkflowStartInput,
+  currentRawInput: string,
+  projectType: ProjectDto["type"]
+) {
+  return postJson<ProjectDto>("/api/projects", {
+    type: projectType,
+    title: input.projectTitle?.trim() || makeProjectTitle(input.rawInput ?? currentRawInput),
+    description: input.projectDescription?.trim() || undefined,
+    metadata: {
+      source: "rdgcs-workbench",
+      creationMode: input.creationMode ?? "ai",
+      creativeProfile: input.creativeProfile
+    }
+  });
+}
+
+function createPreAnalyzedIntentSession(
+  projectId: string,
+  normalizedRawInput: string,
+  projectType: ProjectDto["type"],
+  analysis: IntentAnalysis
+) {
+  return postJson<{
+    intentSession: IntentSessionDto;
+    analysis: IntentAnalysis;
+  }>(`/api/projects/${projectId}/intent-sessions`, {
+    rawInput: normalizedRawInput,
+    contentType: projectType,
+    analysis
+  });
+}
+
+function buildManualIntentAnalysis(rawInput: string, contentType: ProjectDto["type"]): IntentAnalysis {
+  return {
+    content_type: contentType,
+    user_goal: "manual project creation",
+    intent_summary: rawInput,
+    known_fields: [],
+    missing_fields:
+      contentType === "image"
+        ? ["subject", "scene", "style", "composition", "lighting", "camera", "aspect_ratio"]
+        : ["subject", "scene", "style", "duration", "shot_count"],
+    suggested_tags: {},
+    suggested_questions: [],
+    confidence: 1
+  };
 }
 
 export async function loadProjectSnapshot(projectId: string) {

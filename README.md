@@ -1,59 +1,65 @@
 # RDGCS
 
-RDGCS is an AI creative intent compiler. It turns natural-language creative requests into structured tags, reusable creative assets, model-specific prompts, and generation jobs.
+RDGCS is an AI creative intent compiler. It turns natural-language creative requests into structured tags, reusable creative assets, model-specific prompts, generation jobs, and traceable creative outputs.
 
-## Current Skeleton
+## Current Status
+
+The local MVP is now a productized single-user creative workstation:
+
+- Project wizard with AI/manual/template/import entry modes.
+- Creative Profile and Creative Detail Matrix for intent quality control.
+- Image workflow: intent analysis, tag confirmation, prompt compile/edit/versioning, draft/final generation, asset storage.
+- Comic workflow: storyboard editing, role lock, batch generation, panel assets, retry/cancel/reuse.
+- Video workflow: 3-8 shot Video Prompt Pack, shot editing, mock video queue and asset persistence.
+- Short drama workflow: story import, Production Bible, episode/shot structure and exports.
+- Content libraries: character library, template library, material/content library, built-in seeds and import flow.
+- Queue/observability: PostgreSQL-backed jobs/batches, worker, retry/cancel, workflow run/step audit, logs and metrics.
+- Validation: API/UI smoke tests, real image guarded samples, four-seasons product validation.
+
+Current deliberate pauses:
+
+- `P3-005` user/permission system is paused because the project is currently single-user.
+- `CONTENT-006` license/risk filtering is paused for research/learning mode.
+- Real video provider integration is not yet the acceptance target; video currently validates prompt pack and queue flow.
+
+## Repository Map
 
 - `apps/web`: React/Vite creative workstation.
-- `apps/api`: Hono API that can run on Node first and be adapted to Cloudflare Workers.
-- `workers/agent`: Python FastAPI worker for AI workflows and future reuse of Python projects such as ViMax and story-shot-agent.
-- `packages/core`: shared schemas and types.
-- `packages/model-adapters`: provider interfaces for image/video generation.
-- `infra`: local development services and SQL bootstrap.
-- `docs`: technical selection and architecture notes.
-- `project_context.md`: project memory, current progress, and unfinished task handoff list.
+- `apps/api`: Hono + TypeScript API and generation worker.
+- `workers/agent`: Python FastAPI worker skeleton for future agent-heavy workflows.
+- `packages/core`: shared Zod schemas and TypeScript types.
+- `packages/model-adapters`: provider-facing adapter interfaces.
+- `infra`: local Docker Compose services and SQL bootstrap.
+- `docs`: project documents, grouped by product, tasks, UI, architecture, deployment, operations, validation, and research.
+- `project_context.md`: live handoff memory and current development state.
+
+## Documentation
+
+Start here:
+
+- Handoff memory: `project_context.md`
+- Documentation index: `docs/README.md`
+- Current task ledger: `docs/tasks/待开发任务列表.md`
+- MVP PRD: `docs/product/RDGCS MVP PRD.md`
+- Technical selection: `docs/architecture/技术选型建议.md`
+- Manual acceptance checklist: `docs/validation/人工验收清单.md`
 
 Deployment notes:
 
 - Local full stack: `infra/docker-compose.yml`
-- Single VPS: `docs/VPS部署文档.md`
-- Cloudflare migration: `docs/Cloudflare兼容迁移文档.md`
-
-## AI Center
-
-API routes provider/model calls through AI Center:
-
-- Config/status: `GET /api/ai-center/config`
-- Text assistant: `POST /api/ai-center/assistant`
-- Queue image generation from a compiled prompt: `POST /api/projects/:projectId/images/generate`
-- Read generation job status/results: `GET /api/generation-jobs/:jobId`
-- Queue image batches: `POST /api/projects/:projectId/images/batches`
-- Preview editable comic storyboard: `POST /api/projects/:projectId/images/comic-storyboard/preview`
-- Queue comic image batches: `POST /api/projects/:projectId/images/comic-batches`
-- Retry failed/cancelled generation job: `POST /api/generation-jobs/:jobId/retry`
-- Cancel generation batch: `POST /api/generation-batches/:batchId/cancel`
-- Pause/resume pending jobs in a batch: `POST /api/generation-batches/:batchId/pause`, `POST /api/generation-batches/:batchId/resume`
-- Queue summary: `GET /api/projects/:projectId/queue/summary`
-- Maintenance dry-run/cleanup for deleted asset objects: `POST /api/maintenance/assets/purge-deleted`
-- Maintenance dry-run/cleanup for old smoke pending jobs: `POST /api/maintenance/jobs/cleanup-smoke-pending`
-- Content library seed: `GET /api/libraries/templates`
-
-Local secrets are read at runtime from `AI_CENTER_SECRETS_FILE`, defaulting to
-`/home/z/Desktop/RDGCS/API-Key/OPENAI API KEY.md`. The `API-Key/` directory is ignored by git.
-The API also loads the repository `.env` file on startup, while shell environment variables still take precedence.
+- Single VPS: `docs/deployment/VPS部署文档.md`
+- Cloudflare migration: `docs/deployment/Cloudflare兼容迁移文档.md`
 
 ## Local Development
 
 ### Docker Compose Full Stack
 
-For a new machine that already has Docker and Node/pnpm available, this is the shortest full-stack path:
+For a new machine that already has Docker and Node/pnpm available:
 
 ```bash
 cp .env.example .env
 pnpm compose:dev
 ```
-
-This starts PostgreSQL, MinIO, API, Web, and the generation worker in Docker Compose. The first run installs workspace dependencies inside the mounted repository, so it can take a little longer.
 
 Useful Compose commands:
 
@@ -75,15 +81,6 @@ Optional Python agent profile:
 pnpm compose:dev:agent
 ```
 
-If a local process already uses the default ports, override only the host mappings:
-
-```bash
-RDGCS_WEB_PORT=22173 RDGCS_API_PORT=22187 pnpm compose:dev
-```
-
-The app remains available at the mapped host ports, while containers still talk to each other on the internal service names.
-Node containers run as UID/GID `1000:1000` by default so generated workspace files stay writable on Linux hosts; override `RDGCS_CONTAINER_UID` and `RDGCS_CONTAINER_GID` in `.env` if your local user uses different ids.
-
 ### Host Development
 
 ```bash
@@ -92,28 +89,18 @@ pnpm install
 pnpm dev:local
 ```
 
-`pnpm dev:local` starts PostgreSQL, MinIO, API, Web, and the generation worker. Image generation is asynchronous:
-the API creates `generation_jobs`, the worker consumes pending jobs, then assets are stored in MinIO/local/S3.
-
 Useful separate commands:
 
 ```bash
+pnpm dev:infra
 pnpm dev:api
 pnpm dev:web
 pnpm dev:worker
 pnpm worker:once
 pnpm typecheck
 pnpm build
-pnpm smoke
-pnpm smoke:comic-screenshot
-pnpm maintenance:purge-deleted-assets
-pnpm maintenance:cleanup-smoke-pending
-```
-
-Manual acceptance checklist:
-
-```text
-docs/人工验收清单.md
+pnpm smoke:api
+pnpm smoke:ui
 ```
 
 Stop local infrastructure:
@@ -122,7 +109,7 @@ Stop local infrastructure:
 pnpm dev:infra:stop
 ```
 
-RDGCS local services use a dedicated development range to avoid existing local production services:
+Default local ports:
 
 - Web: `127.0.0.1:21173`
 - API: `127.0.0.1:21187`
@@ -130,44 +117,56 @@ RDGCS local services use a dedicated development range to avoid existing local p
 - PostgreSQL container: `127.0.0.1:21432`
 - MinIO API/console: `127.0.0.1:21900` / `127.0.0.1:21901`
 
-Generated image assets are uploaded before database insert. Local development can use MinIO with the S3-compatible settings in `.env.example`; VPS deployments can use local file storage (`ASSET_STORAGE_DRIVER=local`); Cloudflare R2 uses the same S3-compatible adapter by setting `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`.
+## AI Center
 
-Maintenance scripts default to dry-run. To physically delete objects for assets already soft-deleted in the DB:
+AI Center routes provider/model calls by business route:
+
+- Config/status: `GET /api/ai-center/config`
+- Text assistant: `POST /api/ai-center/assistant`
+- Image generation queue: `POST /api/projects/:projectId/images/generate`
+- Image batch queue: `POST /api/projects/:projectId/images/batches`
+- Job status/results: `GET /api/generation-jobs/:jobId`
+- Queue summary: `GET /api/projects/:projectId/queue/summary`
+
+Local secrets are read at runtime from `AI_CENTER_SECRETS_FILE`, defaulting to `/home/z/Desktop/RDGCS/API-Key/OPENAI API KEY.md`. The `API-Key/` directory is ignored by git and must not be copied into logs or docs.
+
+## Validation
+
+No-cost smoke tests:
 
 ```bash
-PURGE_DELETED_ASSETS=true pnpm maintenance:purge-deleted-assets
+pnpm smoke:api
+pnpm smoke:ui
 ```
 
-To clean old pending smoke jobs:
+Product validation:
 
 ```bash
-CLEANUP_SMOKE_PENDING=true pnpm maintenance:cleanup-smoke-pending
+pnpm validation:four-seasons-profile
 ```
 
-Python worker:
-
-```bash
-cd workers/agent
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python -m uvicorn rdgcs_agent.main:app --reload --host 127.0.0.1 --port 21110
-```
-
-For no-cost queue smoke tests, start the worker with `AI_IMAGE_GENERATION_MOCK=true` and `AI_VIDEO_GENERATION_MOCK=true`; real image generation uses the configured AI Center image route, while video currently uses the mock video runner until a real provider adapter is wired.
-
-Real image sample acceptance is intentionally guarded because it calls the paid image provider:
+Guarded paid-provider samples:
 
 ```bash
 REAL_IMAGE_SAMPLE=true pnpm smoke:real-image
+REAL_COMIC_SAMPLE=true pnpm smoke:real-comic
+VALIDATION_FOUR_SEASONS=true pnpm validation:four-seasons
 ```
 
-The script runs draft -> confirm source -> refined final prompt -> final image, then downloads PNG files into `storage/real-image-samples/<runId>/`.
-
-Real comic sample acceptance is also guarded:
+Maintenance scripts default to dry-run:
 
 ```bash
-REAL_COMIC_SAMPLE=true pnpm smoke:real-comic
+pnpm maintenance:purge-deleted-assets
+pnpm maintenance:cleanup-smoke-pending
 ```
 
-The script runs a 2-panel comic batch through the real image route and downloads panel PNG files into `storage/real-comic-samples/<runId>/`.
+Set `PURGE_DELETED_ASSETS=true` or `CLEANUP_SMOKE_PENDING=true` only when you intend to perform the destructive cleanup.
+
+## Handoff Notes
+
+Before continuing development:
+
+1. Read `project_context.md`.
+2. Read `docs/tasks/待开发任务列表.md`.
+3. Run `git status --short` and preserve unrelated local changes.
+4. Prefer `pnpm typecheck`, `pnpm build`, and targeted smoke tests before pushing.

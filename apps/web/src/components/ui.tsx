@@ -16,7 +16,6 @@ export function AppShell(props: { sidebar: ReactNode; toolbar: ReactNode; childr
 export function SidebarNav(props: {
   activeView: ActiveView;
   onChange: (view: ActiveView) => void;
-  project: ProjectDto | null;
   aiConfig: AiCenterConfigDto | null;
 }) {
   const imageRoute = props.aiConfig?.runtime.routes.image;
@@ -26,11 +25,6 @@ export function SidebarNav(props: {
       <div className="brand-block">
         <p className="eyebrow">RDGCS MVP</p>
         <strong>创作意图编译器</strong>
-      </div>
-      <div className="current-project">
-        <span>当前项目</span>
-        <strong>{props.project?.title ?? "未选择项目"}</strong>
-        <small>{props.project?.type ?? "等待创建"}</small>
       </div>
       <nav className="sidebar-nav" aria-label="主导航">
         {navGroups.map((group) => (

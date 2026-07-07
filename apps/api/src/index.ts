@@ -429,6 +429,7 @@ app.post("/api/projects/:projectId/prompts/compile-image", async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = CompileImagePromptRequestSchema.parse(body);
     const tagSet = await getTagSet(parsed.tagSetId);
+    const project = await getProject(projectId);
 
     if (tagSet.projectId !== projectId) {
       return jsonError(c, 400, "invalid_request", "Tag set does not belong to this project.");
@@ -438,13 +439,16 @@ app.post("/api/projects/:projectId/prompts/compile-image", async (c) => {
     const spec = compileImagePrompt({
       tags: tagSet.tags,
       targetProvider: parsed.targetProvider === "generic" ? imageRoute.providerKey : parsed.targetProvider,
-      targetModel: parsed.targetModel === "generic-image" ? imageRoute.modelKey : parsed.targetModel
+      targetModel: parsed.targetModel === "generic-image" ? imageRoute.modelKey : parsed.targetModel,
+      creativeProfile: project.metadata.creativeProfile,
+      creativeDetailMatrix: project.metadata.creativeDetailMatrix
     });
     const promptArtifact = await createPromptArtifact({
       projectId,
       tagSetId: tagSet.id,
       title: parsed.title,
-      spec
+      spec,
+      compilerVersion: "image_prompt_compiler_v2"
     });
 
     return c.json({ promptArtifact, spec }, 201);

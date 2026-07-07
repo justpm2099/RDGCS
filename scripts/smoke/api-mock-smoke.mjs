@@ -38,6 +38,7 @@ assert.ok(projectList.items.some((item) => item.id === project.id && item.title 
 const intentSessionSmoke = await runPreAnalyzedIntentSessionSmoke(project);
 const videoPromptSmoke = await runVideoPromptCompilerSmoke();
 const shortDramaSmoke = await runShortDramaCompileSmoke();
+const qualityPromptCompilerSmoke = await runQualityPromptCompilerSmoke();
 
 const tagSet = await post(`/api/projects/${project.id}/tag-sets`, {
   name: `Smoke tags ${runId}`,
@@ -427,6 +428,7 @@ console.log(
       intentSessionSmoke,
       videoPromptSmoke,
       shortDramaSmoke,
+      qualityPromptCompilerSmoke,
       templateSmoke,
       contentLibrarySmoke,
       queueSummary: queueSummary.summary,
@@ -528,6 +530,153 @@ async function runPreAnalyzedIntentSessionSmoke(project) {
     intentSessionId: response.intentSession.id,
     aiModel: response.intentSession.aiModel,
     confidence: response.analysis.confidence
+  };
+}
+
+async function runQualityPromptCompilerSmoke() {
+  const tags = {
+    subject: ["a person experiencing the cycle of four seasons", "life journey metaphor"],
+    scene: ["winter decay, spring sprout, summer growth, autumn harvest"],
+    style: ["poetic visual concept"],
+    mood: ["reflective", "hopeful transformation"],
+    composition: ["single centered protagonist", "seasonal progression around the subject"],
+    lighting: ["soft natural light shifting across seasons"]
+  };
+  const matrix = buildQualitySmokeMatrix();
+  const posterProject = await post("/api/projects", {
+    type: "image",
+    title: `QUALITY poster compiler ${runId}`,
+    metadata: {
+      smoke: true,
+      runId,
+      creativeProfile: {
+        usage: "commercial_poster",
+        audience: "campaign viewers",
+        platform: "online poster",
+        format: "cover",
+        tone: "premium and memorable",
+        goal: "conversion",
+        detailLevel: "rich",
+        visualPriorities: ["headline space", "strong focal subject", "brand-ready contrast"],
+        notes: "Keep typography area clean."
+      },
+      creativeDetailMatrix: matrix
+    }
+  });
+  const momentsProject = await post("/api/projects", {
+    type: "image",
+    title: `QUALITY moments compiler ${runId}`,
+    metadata: {
+      smoke: true,
+      runId,
+      creativeProfile: {
+        usage: "moments_post",
+        audience: "friends and familiar social contacts",
+        platform: "朋友圈",
+        format: "single_image",
+        tone: "natural, resonant, personal",
+        goal: "resonance",
+        detailLevel: "controlled",
+        visualPriorities: ["clean emotion", "easy to understand", "caption-friendly"],
+        notes: "Avoid an advertisement feeling."
+      },
+      creativeDetailMatrix: matrix
+    }
+  });
+
+  const posterTagSet = await post(`/api/projects/${posterProject.id}/tag-sets`, {
+    name: `QUALITY poster tags ${runId}`,
+    tags,
+    missingFields: [],
+    confirmedByUser: true
+  });
+  const momentsTagSet = await post(`/api/projects/${momentsProject.id}/tag-sets`, {
+    name: `QUALITY moments tags ${runId}`,
+    tags,
+    missingFields: [],
+    confirmedByUser: true
+  });
+  const posterPrompt = await post(`/api/projects/${posterProject.id}/prompts/compile-image`, {
+    tagSetId: posterTagSet.id,
+    targetProvider: "generic",
+    targetModel: "generic-image",
+    title: `QUALITY poster prompt ${runId}`
+  });
+  const momentsPrompt = await post(`/api/projects/${momentsProject.id}/prompts/compile-image`, {
+    tagSetId: momentsTagSet.id,
+    targetProvider: "generic",
+    targetModel: "generic-image",
+    title: `QUALITY moments prompt ${runId}`
+  });
+
+  assert.equal(posterPrompt.promptArtifact.compilerVersion, "image_prompt_compiler_v2");
+  assert.equal(momentsPrompt.promptArtifact.compilerVersion, "image_prompt_compiler_v2");
+  assert.notEqual(posterPrompt.spec.positive_prompt, momentsPrompt.spec.positive_prompt);
+  assert.ok(posterPrompt.spec.positive_prompt.includes("commercial poster design"));
+  assert.ok(posterPrompt.spec.positive_prompt.includes("标题留白") || posterPrompt.spec.positive_prompt.includes("headline space"));
+  assert.ok(momentsPrompt.spec.positive_prompt.includes("personal social post image"));
+  assert.ok(momentsPrompt.spec.negative_prompt.includes("overly commercial advertising tone"));
+  assert.ok(posterPrompt.spec.positive_prompt.includes("四季环绕人物"));
+  assert.equal(posterPrompt.spec.parameters.creative_profile.usage, "commercial_poster");
+  assert.equal(momentsPrompt.spec.parameters.creative_profile.usage, "moments_post");
+  assert.equal(posterPrompt.spec.parameters.creative_detail_matrix.filled_dimensions > 0, true);
+
+  return {
+    posterPromptArtifactId: posterPrompt.promptArtifact.id,
+    momentsPromptArtifactId: momentsPrompt.promptArtifact.id,
+    posterAspectRatio: posterPrompt.spec.parameters.aspect_ratio,
+    momentsAspectRatio: momentsPrompt.spec.parameters.aspect_ratio,
+    matrixDimensions: posterPrompt.spec.parameters.creative_detail_matrix.filled_dimensions
+  };
+}
+
+function buildQualitySmokeMatrix() {
+  return {
+    version: "v1",
+    detailLevel: "rich",
+    subject: {
+      identity: ["ordinary adult protagonist", "life cycle witness"],
+      bodyLanguage: ["standing still then opening posture"],
+      expression: ["fatigue turning into calm acceptance"],
+      relationship: ["person and seasons"],
+      notes: "人物是主角，季节是人生状态的外化。"
+    },
+    scene: {
+      location: ["symbolic landscape"],
+      seasonWeather: ["winter snow", "spring rain", "summer sun", "autumn wind"],
+      atmosphere: ["四季环绕人物", "time passing in one image"],
+      spatialLayers: ["foreground with seasonal objects", "background gradient of seasons"],
+      notes: ""
+    },
+    visualLanguage: {
+      composition: ["central figure", "four-season circular layout"],
+      lighting: ["cold to warm seasonal transition"],
+      colorPalette: ["winter gray", "spring green", "summer gold", "autumn ochre"],
+      camera: ["eye-level cinematic framing"],
+      texture: ["watercolor texture", "subtle paper grain"],
+      notes: ""
+    },
+    characterDetail: {
+      wardrobe: ["simple dark coat"],
+      makeupHair: ["natural hair"],
+      microExpression: ["subtle tired eyes", "gentle hope"],
+      action: ["holding one young sprout"],
+      consistency: ["same protagonist across seasonal zones"],
+      notes: ""
+    },
+    narrativeSymbol: {
+      metaphor: ["seasons as life stages"],
+      props: ["sprout", "fallen leaf", "snow", "sunlit grass"],
+      emotionArc: ["decay to renewal to growth to acceptance"],
+      themeKeywords: ["nature cycle", "one year", "human life"],
+      notes: ""
+    },
+    negative: {
+      avoid: ["season as character", "empty landscape without protagonist"],
+      qualityRisks: ["random collage", "unclear seasonal division"],
+      platformRisks: [],
+      notes: ""
+    }
   };
 }
 

@@ -3,6 +3,195 @@ import { z } from "zod";
 export const ContentTypeSchema = z.enum(["image", "video", "short_drama"]);
 export type ContentType = z.infer<typeof ContentTypeSchema>;
 
+export const CreativeUsageSchema = z.enum([
+  "commercial_poster",
+  "illustration",
+  "moments_post",
+  "social_share",
+  "video_cover",
+  "comic_storyboard"
+]);
+export type CreativeUsage = z.infer<typeof CreativeUsageSchema>;
+
+export const CreativeFormatSchema = z.enum(["single_image", "series", "comic", "video", "cover"]);
+export type CreativeFormat = z.infer<typeof CreativeFormatSchema>;
+
+export const CreativeGoalSchema = z.enum(["resonance", "conversion", "showcase", "narrative", "sharing"]);
+export type CreativeGoal = z.infer<typeof CreativeGoalSchema>;
+
+export const CreativeDetailLevelSchema = z.enum(["basic", "controlled", "rich", "director"]);
+export type CreativeDetailLevel = z.infer<typeof CreativeDetailLevelSchema>;
+
+export const CreativeProfileSchema = z.object({
+  usage: CreativeUsageSchema.default("illustration"),
+  audience: z.string().min(1).max(160).default("泛内容受众"),
+  platform: z.string().min(1).max(160).default("通用发布"),
+  format: CreativeFormatSchema.default("single_image"),
+  tone: z.string().min(1).max(160).default("审美完整、情绪明确"),
+  goal: CreativeGoalSchema.default("resonance"),
+  detailLevel: CreativeDetailLevelSchema.default("controlled"),
+  visualPriorities: z.array(z.string().min(1).max(80)).default([]),
+  notes: z.string().max(1000).default("")
+});
+export type CreativeProfile = z.infer<typeof CreativeProfileSchema>;
+
+const CreativeDetailStringArraySchema = z.array(z.string().min(1).max(160)).default([]);
+
+export const CreativeDetailMatrixSchema = z.object({
+  version: z.literal("v1").default("v1"),
+  detailLevel: CreativeDetailLevelSchema.default("controlled"),
+  subject: z.object({
+    identity: CreativeDetailStringArraySchema,
+    bodyLanguage: CreativeDetailStringArraySchema,
+    expression: CreativeDetailStringArraySchema,
+    relationship: CreativeDetailStringArraySchema,
+    notes: z.string().max(1000).default("")
+  }),
+  scene: z.object({
+    location: CreativeDetailStringArraySchema,
+    seasonWeather: CreativeDetailStringArraySchema,
+    atmosphere: CreativeDetailStringArraySchema,
+    spatialLayers: CreativeDetailStringArraySchema,
+    notes: z.string().max(1000).default("")
+  }),
+  visualLanguage: z.object({
+    composition: CreativeDetailStringArraySchema,
+    lighting: CreativeDetailStringArraySchema,
+    colorPalette: CreativeDetailStringArraySchema,
+    camera: CreativeDetailStringArraySchema,
+    texture: CreativeDetailStringArraySchema,
+    notes: z.string().max(1000).default("")
+  }),
+  characterDetail: z.object({
+    wardrobe: CreativeDetailStringArraySchema,
+    makeupHair: CreativeDetailStringArraySchema,
+    microExpression: CreativeDetailStringArraySchema,
+    action: CreativeDetailStringArraySchema,
+    consistency: CreativeDetailStringArraySchema,
+    notes: z.string().max(1000).default("")
+  }),
+  narrativeSymbol: z.object({
+    metaphor: CreativeDetailStringArraySchema,
+    props: CreativeDetailStringArraySchema,
+    emotionArc: CreativeDetailStringArraySchema,
+    themeKeywords: CreativeDetailStringArraySchema,
+    notes: z.string().max(1000).default("")
+  }),
+  negative: z.object({
+    avoid: CreativeDetailStringArraySchema,
+    qualityRisks: CreativeDetailStringArraySchema,
+    platformRisks: CreativeDetailStringArraySchema,
+    notes: z.string().max(1000).default("")
+  })
+});
+export type CreativeDetailMatrix = z.infer<typeof CreativeDetailMatrixSchema>;
+
+export type CreativeProfilePreset = {
+  id: CreativeUsage;
+  label: string;
+  description: string;
+  profile: CreativeProfile;
+};
+
+export const creativeProfilePresets: CreativeProfilePreset[] = [
+  {
+    id: "commercial_poster",
+    label: "商业海报",
+    description: "强调主题凝练、视觉冲击、标题留白和转化目标。",
+    profile: {
+      usage: "commercial_poster",
+      audience: "潜在消费者或活动受众",
+      platform: "线上海报 / 物料宣发",
+      format: "cover",
+      tone: "商业化、清晰、高级、有记忆点",
+      goal: "conversion",
+      detailLevel: "rich",
+      visualPriorities: ["强主体", "标题留白", "高对比", "品牌感", "一眼可读"],
+      notes: ""
+    }
+  },
+  {
+    id: "illustration",
+    label: "插画作品",
+    description: "强调风格统一、画面细节、情绪层次和审美完整。",
+    profile: {
+      usage: "illustration",
+      audience: "插画欣赏者与创作参考用户",
+      platform: "作品集 / 插画发布",
+      format: "single_image",
+      tone: "诗意、完整、审美优先",
+      goal: "showcase",
+      detailLevel: "rich",
+      visualPriorities: ["风格统一", "细节层次", "材质表现", "情绪完整"],
+      notes: ""
+    }
+  },
+  {
+    id: "moments_post",
+    label: "朋友圈发布",
+    description: "强调轻量共鸣、清晰表达和适合个人分享的情绪尺度。",
+    profile: {
+      usage: "moments_post",
+      audience: "熟人关系与泛社交联系人",
+      platform: "朋友圈",
+      format: "single_image",
+      tone: "自然、共鸣、不过度商业化",
+      goal: "resonance",
+      detailLevel: "controlled",
+      visualPriorities: ["情绪明确", "画面干净", "容易理解", "适合配文"],
+      notes: ""
+    }
+  },
+  {
+    id: "social_share",
+    label: "社交媒体分享",
+    description: "强调滚动流里的第一眼吸引力、强符号和竖图传播。",
+    profile: {
+      usage: "social_share",
+      audience: "社交媒体内容消费者",
+      platform: "小红书 / Instagram / 信息流",
+      format: "single_image",
+      tone: "抓眼、清晰、具备传播符号",
+      goal: "sharing",
+      detailLevel: "rich",
+      visualPriorities: ["竖图友好", "第一眼吸引", "强主题符号", "主体清晰"],
+      notes: ""
+    }
+  },
+  {
+    id: "video_cover",
+    label: "短视频封面",
+    description: "强调人物或主体清晰、对比强、可容纳标题和点击欲望。",
+    profile: {
+      usage: "video_cover",
+      audience: "短视频平台浏览用户",
+      platform: "短视频封面 / 竖屏视频入口",
+      format: "cover",
+      tone: "直接、有冲突、有悬念",
+      goal: "sharing",
+      detailLevel: "controlled",
+      visualPriorities: ["主体清晰", "高对比", "标题区域", "情绪冲突", "移动端可读"],
+      notes: ""
+    }
+  },
+  {
+    id: "comic_storyboard",
+    label: "漫画分镜",
+    description: "强调连续性、角色状态、叙事节奏和镜头变化。",
+    profile: {
+      usage: "comic_storyboard",
+      audience: "漫画读者或分镜制作用户",
+      platform: "漫画套图 / 分镜生产",
+      format: "comic",
+      tone: "叙事清晰、角色连续、节奏可读",
+      goal: "narrative",
+      detailLevel: "director",
+      visualPriorities: ["角色一致性", "分镜连续", "动作可读", "情绪递进", "构图变化"],
+      notes: ""
+    }
+  }
+];
+
 export const CreateIntentRequestSchema = z.object({
   rawInput: z.string().min(1),
   contentType: ContentTypeSchema.optional()

@@ -1,6 +1,7 @@
 import type { WorkbenchViewProps } from "../types";
 import { AssetGalleryPanel } from "../features/assets";
 import {
+  CreativeDetailMatrixPanel,
   ImageGenerationStatusPanel,
   ImageWorkflowPanel,
   PromptEditorPanel,
@@ -14,6 +15,7 @@ export function ImageWorkspaceView(props: WorkbenchViewProps) {
       <ImageGenerationStatusPanel {...props} />
       <div className="image-workspace-grid">
         <TagConfirmationPanel {...props} />
+        <CreativeDetailMatrixPanel {...props} />
         <PromptEditorPanel {...props} />
         <AssetGalleryPanel {...props} />
       </div>

@@ -2,6 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 
 import { getJson } from "../api/http";
 import { Button, EmptyState, MetricCard, PageHeader, StatusBadge } from "../components/ui";
+import {
+  creativeDetailLevelLabels,
+  creativeProfileDescription,
+  creativeProfileLabel,
+  readProjectCreativeProfile
+} from "../creativeProfile";
 import { formatLatency, formatPercent } from "../features/queue/mappers";
 import type {
   AssetDto,
@@ -44,6 +50,7 @@ export function DashboardView(props: WorkbenchViewProps) {
     [props.generationJobs]
   );
   const nextStep = buildNextStep(props);
+  const creativeProfile = useMemo(() => readProjectCreativeProfile(props.project), [props.project]);
 
   useEffect(() => {
     let cancelled = false;
@@ -155,6 +162,10 @@ export function DashboardView(props: WorkbenchViewProps) {
         <>
           <section className="panel">
             <PageHeader title="下一步建议" description={nextStep.description} />
+            <CreativeProfileSummaryPanel
+              profile={creativeProfile}
+              onEdit={() => props.setActiveView("projects")}
+            />
             <div className="dashboard-next-card">
               <div>
                 <span>{nextStep.stage}</span>
@@ -206,6 +217,41 @@ export function DashboardView(props: WorkbenchViewProps) {
         <summary>调试数据</summary>
         <pre>{JSON.stringify(props.preview, null, 2)}</pre>
       </details>
+    </div>
+  );
+}
+
+function CreativeProfileSummaryPanel(props: {
+  profile: ReturnType<typeof readProjectCreativeProfile>;
+  onEdit: () => void;
+}) {
+  return (
+    <div className="creative-profile-summary-card">
+      <div className="creative-profile-summary-main">
+        <span>作品定位</span>
+        <strong>{creativeProfileLabel(props.profile)}</strong>
+        <p>{creativeProfileDescription(props.profile)}</p>
+      </div>
+      <div className="creative-profile-summary-meta">
+        <div>
+          <span>受众</span>
+          <strong>{props.profile.audience}</strong>
+        </div>
+        <div>
+          <span>平台</span>
+          <strong>{props.profile.platform}</strong>
+        </div>
+        <div>
+          <span>细腻等级</span>
+          <strong>{creativeDetailLevelLabels[props.profile.detailLevel]}</strong>
+        </div>
+      </div>
+      <div className="creative-profile-priority-row">
+        {props.profile.visualPriorities.slice(0, 6).map((priority) => (
+          <small key={priority}>{priority}</small>
+        ))}
+      </div>
+      <Button onClick={props.onEdit}>编辑定位</Button>
     </div>
   );
 }

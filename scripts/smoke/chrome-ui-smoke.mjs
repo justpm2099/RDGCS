@@ -148,6 +148,7 @@ try {
 
   const projectWizardSmoke = await runProjectWizardSmoke();
   const projectLibrarySmoke = await runProjectLibrarySmoke(projectWizardSmoke);
+  const manualProjectCreationSmoke = await runManualProjectCreationSmoke();
 
   const visited = [];
   for (const view of views) {
@@ -179,6 +180,7 @@ try {
         apiUrl,
         navCount: firstSnapshot.navCount,
         projectWizardSmoke,
+        manualProjectCreationSmoke,
         projectLibrarySmoke,
         visited,
         aiCenterSmoke,
@@ -271,6 +273,14 @@ async function hasEnabledButton(label) {
   );
 }
 
+async function hasModal() {
+  return evaluate(cdp, "Boolean(document.querySelector('.modal-panel'))");
+}
+
+async function readModalText() {
+  return evaluate(cdp, "document.querySelector('.modal-panel')?.innerText ?? ''");
+}
+
 async function clickDrawerButton(label) {
   return evaluate(
     cdp,
@@ -316,6 +326,21 @@ async function clickModalButton(label) {
     clickCount: 1
   });
   return true;
+}
+
+async function clickModalButtonDirect(label) {
+  return evaluate(
+    cdp,
+    `((label) => {
+      const buttons = Array.from(document.querySelectorAll('.modal-panel button'));
+      const button =
+        buttons.find((item) => item.innerText.trim() === label && !item.disabled) ??
+        buttons.find((item) => item.innerText.includes(label) && !item.disabled);
+      if (!button) return false;
+      button.click();
+      return true;
+    })(${JSON.stringify(label)})`
+  );
 }
 
 async function clickModalContentApplyButton() {
@@ -509,6 +534,11 @@ async function runProjectWizardSmoke() {
 
   assert.equal(await clickModalButton("图片项目"), true, "Could not select image project type.");
   await delay(100);
+  assert.equal(await clickModalButton("下一步"), true, "Could not continue to project profile step.");
+  await waitFor(async () => (await snapshot()).body.includes("作品定位"), "project wizard creative profile step");
+
+  assert.equal(await clickModalButton("插画作品"), true, "Could not select creative profile preset.");
+  await delay(100);
   assert.equal(await clickModalButton("下一步"), true, "Could not continue to project content step.");
   await waitFor(async () => (await snapshot()).body.includes("自然语言需求"), "project wizard content step");
 
@@ -535,11 +565,76 @@ async function runProjectWizardSmoke() {
   const created = projects.items.find((item) => item.title === title);
   assert.ok(created, "Project created through wizard was not returned by project list.");
   assert.equal(created.type, "image", "Wizard project type should be image.");
+  assert.equal(
+    created.metadata?.creativeProfile?.usage,
+    "illustration",
+    "Wizard project creative profile was not persisted."
+  );
 
   return {
     projectId: created.id,
     title: created.title,
-    type: created.type
+    type: created.type,
+    creativeUsage: created.metadata.creativeProfile.usage
+  };
+}
+
+async function runManualProjectCreationSmoke() {
+  const title = `Manual Wizard Smoke ${runId}`;
+  const description = "Chrome UI smoke project created through manual wizard mode.";
+  const rawInput = "手动创建图片项目，后续再补充标签和 Prompt。";
+
+  assert.equal(await clickNav("项目库"), true, "Could not open project library before manual creation.");
+  await waitFor(async () => (await snapshot()).body.includes("项目库"), "project library before manual creation");
+  assert.equal(await clickButton("新建项目"), true, "Could not open project wizard for manual creation.");
+  await waitFor(async () => (await snapshot()).body.includes("创建方式"), "manual wizard method step");
+  await delay(150);
+  assert.equal(await clickModalButtonDirect("手动创建"), true, "Could not select manual project creation.");
+  await delay(100);
+  assert.equal(await clickModalButtonDirect("下一步"), true, "Could not continue to manual project type step.");
+  if (process.env.SMOKE_DEBUG === "true") {
+    await delay(500);
+    console.error(`manual after next:\n${await readModalText()}`);
+  }
+  await waitFor(async () => (await snapshot()).body.includes("适合单图"), "manual wizard type step");
+  assert.equal(await clickModalButtonDirect("下一步"), true, "Could not continue to manual profile step.");
+  await waitFor(async () => (await snapshot()).body.includes("目标受众"), "manual wizard profile step");
+  assert.equal(await clickModalButtonDirect("下一步"), true, "Could not continue to manual content step.");
+  await waitFor(async () => (await snapshot()).body.includes("项目标题"), "manual wizard content step");
+
+  assert.equal(await setFieldValueByIndex(".project-wizard input", 0, title, "input"), true, "Could not fill manual title.");
+  assert.equal(
+    await setFieldValueByIndex(".project-wizard input", 1, description, "input"),
+    true,
+    "Could not fill manual description."
+  );
+  assert.equal(
+    await setFieldValueByIndex(".project-wizard textarea", 0, rawInput, "input"),
+    true,
+    "Could not fill manual initial content."
+  );
+  assert.equal(await clickModalButtonDirect("下一步"), true, "Could not continue to manual review step.");
+  await waitFor(async () => (await snapshot()).body.includes("确认创建"), "manual wizard review step");
+
+  const startedAt = Date.now();
+  assert.equal(await clickModalButtonDirect("创建项目"), true, "Could not create manual project.");
+  await waitFor(async () => !(await hasModal()), "manual project modal closed", 3000);
+  await waitFor(async () => (await snapshot()).body.includes(title), "manual project title visible", 5000);
+  const elapsedMs = Date.now() - startedAt;
+  assert.ok(elapsedMs < 5000, `Manual project creation should not wait for AI intent timeout, took ${elapsedMs}ms.`);
+
+  const projects = await fetchJson(`${apiUrl}/api/projects`);
+  const created = projects.items.find((item) => item.title === title);
+  assert.ok(created, "Manual project was not returned by project list.");
+  assert.equal(created.metadata?.creationMode, "manual", "Manual project creation mode was not persisted.");
+  assert.equal(created.metadata?.creativeProfile?.usage, "commercial_poster", "Manual project profile was not persisted.");
+
+  return {
+    projectId: created.id,
+    title: created.title,
+    elapsedMs,
+    creationMode: created.metadata.creationMode,
+    creativeUsage: created.metadata.creativeProfile.usage
   };
 }
 
@@ -559,12 +654,28 @@ async function runProjectLibrarySmoke(projectWizardSmoke) {
     true,
     "Could not edit project description."
   );
-  assert.equal(await clickModalButton("保存项目"), true, "Could not save project edit.");
+  assert.equal(
+    await setSelectValueByIndex(".project-edit-form select", 1, "video_cover"),
+    true,
+    "Could not edit project creative profile usage."
+  );
+  assert.equal(
+    await setFieldValueByIndex(".project-edit-form input", 1, `短视频封面受众 ${runId}`, "input"),
+    true,
+    "Could not edit project creative profile audience."
+  );
+  assert.equal(await clickModalButtonDirect("保存项目"), true, "Could not save project edit.");
   await waitFor(async () => (await snapshot()).body.includes(editedTitle), "edited project title visible");
 
   const updated = await fetchJson(`${apiUrl}/api/projects/${projectWizardSmoke.projectId}`);
   assert.equal(updated.title, editedTitle, "Project edit title was not persisted.");
   assert.equal(updated.description, editedDescription, "Project edit description was not persisted.");
+  assert.equal(updated.metadata?.creativeProfile?.usage, "video_cover", "Project creative profile usage was not persisted.");
+  assert.equal(
+    updated.metadata?.creativeProfile?.audience,
+    `短视频封面受众 ${runId}`,
+    "Project creative profile audience was not persisted."
+  );
 
   assert.equal(await clickProjectRowAction(editedTitle, "打开"), true, "Could not open edited project from library.");
   if (process.env.SMOKE_DEBUG === "true") {
@@ -577,10 +688,28 @@ async function runProjectLibrarySmoke(projectWizardSmoke) {
   );
   await waitFor(async () => (await snapshot()).body.includes(editedTitle), "opened edited project title");
 
+  assert.equal(await clickNav("图片生成"), true, "Could not open image workspace for creative matrix.");
+  await waitFor(async () => (await snapshot()).body.includes("创作细节矩阵"), "creative detail matrix panel");
+  const matrixSubject = `矩阵主体 ${runId}`;
+  assert.equal(
+    await setFieldValueByIndex(".creative-detail-field-grid textarea", 0, matrixSubject, "input"),
+    true,
+    "Could not edit creative detail matrix subject."
+  );
+  assert.equal(await clickButton("保存矩阵"), true, "Could not save creative detail matrix.");
+  await waitFor(async () => (await snapshot()).body.includes("创作细节矩阵已保存"), "creative detail matrix saved");
+  const matrixUpdated = await fetchJson(`${apiUrl}/api/projects/${projectWizardSmoke.projectId}`);
+  assert.equal(
+    matrixUpdated.metadata?.creativeDetailMatrix?.subject?.identity?.[0],
+    matrixSubject,
+    "Creative detail matrix subject was not persisted."
+  );
+
   return {
     projectId: updated.id,
     title: updated.title,
-    description: updated.description
+    description: updated.description,
+    matrixSubject
   };
 }
 

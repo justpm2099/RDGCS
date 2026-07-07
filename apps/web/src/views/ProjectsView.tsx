@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
+import { creativeProfilePresets, type CreativeDetailLevel, type CreativeProfile, type CreativeUsage } from "@rdgcs/core";
 
 import { getJson, patchJson } from "../api/http";
 import { Button, EmptyState, Modal, PageHeader, StatusBadge } from "../components/ui";
+import {
+  creativeDetailLevelLabels,
+  creativeProfileSummary,
+  profileForUsage,
+  readProjectCreativeProfile,
+  splitVisualPriorities
+} from "../creativeProfile";
 import type { ProjectDto, WorkbenchViewProps } from "../types";
 import { formatDateTime } from "../utils";
 
@@ -11,6 +19,7 @@ type ProjectFormState = {
   title: string;
   description: string;
   status: string;
+  creativeProfile: CreativeProfile;
 };
 
 const projectTypeLabels: Record<ProjectDto["type"], string> = {
@@ -25,7 +34,12 @@ export function ProjectsView(props: WorkbenchViewProps) {
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<ProjectTypeFilter>("all");
   const [editingProject, setEditingProject] = useState<ProjectDto | null>(null);
-  const [form, setForm] = useState<ProjectFormState>({ title: "", description: "", status: "active" });
+  const [form, setForm] = useState<ProjectFormState>({
+    title: "",
+    description: "",
+    status: "active",
+    creativeProfile: profileForUsage("illustration")
+  });
 
   useEffect(() => {
     void refreshProjects();
@@ -59,8 +73,26 @@ export function ProjectsView(props: WorkbenchViewProps) {
     setForm({
       title: project.title,
       description: project.description ?? "",
-      status: project.status ?? "active"
+      status: project.status ?? "active",
+      creativeProfile: readProjectCreativeProfile(project)
     });
+  }
+
+  function selectCreativeUsage(usage: CreativeUsage) {
+    setForm((current) => ({
+      ...current,
+      creativeProfile: profileForUsage(usage)
+    }));
+  }
+
+  function updateCreativeProfile<Key extends keyof CreativeProfile>(key: Key, value: CreativeProfile[Key]) {
+    setForm((current) => ({
+      ...current,
+      creativeProfile: {
+        ...current.creativeProfile,
+        [key]: value
+      }
+    }));
   }
 
   async function saveProjectEdit() {
@@ -71,7 +103,10 @@ export function ProjectsView(props: WorkbenchViewProps) {
         title: form.title.trim(),
         description: form.description.trim() || null,
         status: form.status.trim() || "active",
-        metadata: { editedFrom: "projects-view" }
+        metadata: {
+          editedFrom: "projects-view",
+          creativeProfile: form.creativeProfile
+        }
       });
       setProjects((current) => current.map((project) => (project.id === updated.id ? updated : project)));
       setEditingProject(null);
@@ -142,6 +177,9 @@ export function ProjectsView(props: WorkbenchViewProps) {
                     <strong>{project.title}</strong>
                   </div>
                   <p>{project.description || "暂无项目描述。"}</p>
+                  <div className="project-profile-line">
+                    <span>{creativeProfileSummary(readProjectCreativeProfile(project))}</span>
+                  </div>
                   <small>
                     {projectTypeLabels[project.type]}项目 · 创建 {formatDateTime(project.createdAt ?? "")} · 更新{" "}
                     {formatDateTime(project.updatedAt ?? "")}
@@ -201,6 +239,68 @@ export function ProjectsView(props: WorkbenchViewProps) {
                 <option value="archived">archived</option>
               </select>
             </label>
+            <div className="project-profile-editor">
+              <div className="project-profile-editor-head">
+                <span>作品定位</span>
+                <strong>{creativeProfileSummary(form.creativeProfile)}</strong>
+              </div>
+              <label>
+                定位预设
+                <select
+                  value={form.creativeProfile.usage}
+                  onChange={(event) => selectCreativeUsage(event.target.value as CreativeUsage)}
+                >
+                  {creativeProfilePresets.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="project-profile-field-grid">
+                <label>
+                  目标受众
+                  <input
+                    value={form.creativeProfile.audience}
+                    onChange={(event) => updateCreativeProfile("audience", event.target.value)}
+                  />
+                </label>
+                <label>
+                  发布平台
+                  <input
+                    value={form.creativeProfile.platform}
+                    onChange={(event) => updateCreativeProfile("platform", event.target.value)}
+                  />
+                </label>
+                <label>
+                  表达语气
+                  <input
+                    value={form.creativeProfile.tone}
+                    onChange={(event) => updateCreativeProfile("tone", event.target.value)}
+                  />
+                </label>
+                <label>
+                  细腻等级
+                  <select
+                    value={form.creativeProfile.detailLevel}
+                    onChange={(event) => updateCreativeProfile("detailLevel", event.target.value as CreativeDetailLevel)}
+                  >
+                    {Object.entries(creativeDetailLevelLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label>
+                视觉优先级
+                <input
+                  value={form.creativeProfile.visualPriorities.join("、")}
+                  onChange={(event) => updateCreativeProfile("visualPriorities", splitVisualPriorities(event.target.value))}
+                />
+              </label>
+            </div>
             <p className="status-line">项目类型暂不在此处修改，避免已有资产、Prompt 和任务路由错配。</p>
           </div>
         </Modal>

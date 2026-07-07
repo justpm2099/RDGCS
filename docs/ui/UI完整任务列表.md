@@ -6,8 +6,8 @@
 
 关联文档：
 
-- `docs/UI风格规范.md`
-- `docs/UI优化任务清单.md`
+- `docs/ui/UI风格规范.md`
+- `docs/ui/UI优化任务清单.md`
 - `project_context.md`
 
 ## 1. 状态标记
@@ -49,10 +49,10 @@
 
 | 编号 | 优先级 | 状态 | 任务 | 依赖 | 验收 |
 |---|---|---|---|---|---|
-| UI-M0-001 | P0 | Done | 盘点当前 `App.tsx` 中所有状态、API 调用、业务函数 | 无 | 已记录到 `docs/UI迁移基线.md` |
-| UI-M0-002 | P0 | Done | 记录当前三栏工作台功能位置 | UI-M0-001 | 已记录到 `docs/UI迁移基线.md` |
+| UI-M0-001 | P0 | Done | 盘点当前 `App.tsx` 中所有状态、API 调用、业务函数 | 无 | 已记录到 `docs/ui/UI迁移基线.md` |
+| UI-M0-002 | P0 | Done | 记录当前三栏工作台功能位置 | UI-M0-001 | 已记录到 `docs/ui/UI迁移基线.md` |
 | UI-M0-003 | P0 | Done | 截图当前首页、标签确认、Prompt、漫画 batch、资产、队列区域 | 本地前端可启动 | 已保存 `storage/ui-baseline/ui-shell-first-pass.png`、`comic-batch-desktop.png`、`comic-batch-narrow.png` |
-| UI-M0-004 | P0 | Done | 确认 mock worker 和真实 worker 验收边界 | 无 | 已记录到 `docs/UI迁移基线.md` |
+| UI-M0-004 | P0 | Done | 确认 mock worker 和真实 worker 验收边界 | 无 | 已记录到 `docs/ui/UI迁移基线.md` |
 | UI-M0-005 | P1 | Done | 建立 UI 任务状态更新习惯 | 无 | 本文件和 `project_context.md` 已随本轮更新 |
 
 ### UI-M1：App Shell
@@ -120,7 +120,7 @@
 
 ### UI-M6：漫画套图视图
 
-详细任务拆解见：`docs/漫画Batch产品化任务拆解.md`。
+详细任务拆解见：`docs/tasks/漫画Batch产品化任务拆解.md`。
 
 | 编号 | 优先级 | 状态 | 任务 | 依赖 | 验收 |
 |---|---|---|---|---|---|
@@ -227,7 +227,7 @@
 | UI-M14-002 | P0 | Done | `pnpm build` | 每轮开发 | 通过 |
 | UI-M14-003 | P0 | Done | 固化 Chrome UI smoke | UI-M1 到 UI-M11 | 已覆盖导航、角色库、模板库、图片流程、Prompt、草图来源、资产筛选、失败任务、漫画入队、队列 pause/resume |
 | UI-M14-004 | P0 | Done | API + worker mock smoke | API/worker | `pnpm smoke:api` 覆盖漫画 batch、失败单格 retry、batch cancel、pause/resume、queue summary、资产清理 dry-run、旧 smoke pending 清理 |
-| UI-M14-005 | P1 | Done | 人工验收清单 | UI-M14-003 | 已新增 `docs/人工验收清单.md`，用户可按页面逐项验收 |
+| UI-M14-005 | P1 | Done | 人工验收清单 | UI-M14-003 | 已新增 `docs/validation/人工验收清单.md`，用户可按页面逐项验收 |
 | UI-M14-006 | P1 | Done | 真实生图小样验收 | 用户确认消耗额度 | 已完成真实草图 -> 选择来源 -> 高清 Prompt -> 高清图，输出在 `storage/real-image-samples/20260706160005/` |
 | UI-M14-007 | P1 | Done | 端口清理检查 | 每轮收尾 | 2026-07-07 日终已记录：Web/API/Postgres/MinIO 正在监听，Python worker 未监听 |
 

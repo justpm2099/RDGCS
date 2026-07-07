@@ -1,10 +1,68 @@
 import { useMemo, useState } from "react";
+import type { CreativeDetailLevel, CreativeDetailMatrix } from "@rdgcs/core";
 
 import { postJson } from "../../api/http";
-import { AddTagControl, Button, Drawer, EmptyState, PageHeader } from "../../components/ui";
+import { AddTagControl, Button, Drawer, EmptyState, PageHeader, SubTabs } from "../../components/ui";
+import { buildInitialCreativeDetailMatrix, joinMatrixValues, splitMatrixInput } from "../../creativeDetailMatrix";
 import { ContentAssetPicker } from "../content/ContentAssetPicker";
 import type { ContentItemDto, WorkbenchViewProps } from "../../types";
 import { buildImageGenerationStatusSummary, buildImageWorkflowSteps, summarizeTagDraft } from "./mappers";
+
+type MatrixTab = "core" | "visual" | "character" | "symbol" | "negative";
+type MatrixSection = Exclude<keyof CreativeDetailMatrix, "version" | "detailLevel">;
+
+const matrixTabItems = [
+  { id: "core", label: "核心设定", description: "主体、场景、季节和身体语言" },
+  { id: "visual", label: "视觉语言", description: "构图、光线、色彩、镜头和质感" },
+  { id: "character", label: "人物细节", description: "服装、妆造、表情、动作和一致性" },
+  { id: "symbol", label: "叙事象征", description: "隐喻、道具、情绪弧线和主题词" },
+  { id: "negative", label: "负向约束", description: "避免事项、质量风险和平台风险" }
+] as const;
+
+const detailLevelLabels: Record<CreativeDetailLevel, string> = {
+  basic: "基础",
+  controlled: "可控",
+  rich: "细腻",
+  director: "导演级"
+};
+
+const matrixFields: Record<MatrixTab, Array<{ section: MatrixSection; field: string; label: string }>> = {
+  core: [
+    { section: "subject", field: "identity", label: "主体身份" },
+    { section: "subject", field: "bodyLanguage", label: "身体语言" },
+    { section: "subject", field: "expression", label: "表情状态" },
+    { section: "scene", field: "location", label: "场景地点" },
+    { section: "scene", field: "seasonWeather", label: "季节 / 天气" },
+    { section: "scene", field: "atmosphere", label: "场景氛围" }
+  ],
+  visual: [
+    { section: "visualLanguage", field: "composition", label: "构图" },
+    { section: "visualLanguage", field: "lighting", label: "光线" },
+    { section: "visualLanguage", field: "colorPalette", label: "色彩" },
+    { section: "visualLanguage", field: "camera", label: "镜头" },
+    { section: "visualLanguage", field: "texture", label: "材质 / 质感" },
+    { section: "scene", field: "spatialLayers", label: "空间层次" }
+  ],
+  character: [
+    { section: "characterDetail", field: "wardrobe", label: "服装" },
+    { section: "characterDetail", field: "makeupHair", label: "妆造 / 发型" },
+    { section: "characterDetail", field: "microExpression", label: "微表情" },
+    { section: "characterDetail", field: "action", label: "动作" },
+    { section: "characterDetail", field: "consistency", label: "一致性" },
+    { section: "subject", field: "relationship", label: "角色关系" }
+  ],
+  symbol: [
+    { section: "narrativeSymbol", field: "metaphor", label: "隐喻" },
+    { section: "narrativeSymbol", field: "props", label: "道具 / 符号物" },
+    { section: "narrativeSymbol", field: "emotionArc", label: "情绪弧线" },
+    { section: "narrativeSymbol", field: "themeKeywords", label: "主题关键词" }
+  ],
+  negative: [
+    { section: "negative", field: "avoid", label: "避免事项" },
+    { section: "negative", field: "qualityRisks", label: "质量风险" },
+    { section: "negative", field: "platformRisks", label: "平台风险" }
+  ]
+};
 
 export function ImageWorkflowPanel(props: WorkbenchViewProps) {
   const steps = useMemo(
@@ -322,6 +380,102 @@ export function TagConfirmationPanel(props: WorkbenchViewProps) {
   );
 }
 
+export function CreativeDetailMatrixPanel(props: WorkbenchViewProps) {
+  const [activeTab, setActiveTab] = useState<MatrixTab>("core");
+  const activeFields = matrixFields[activeTab];
+  const detailCount = useMemo(() => countMatrixDetails(props.creativeDetailMatrix), [props.creativeDetailMatrix]);
+
+  function updateDetailLevel(detailLevel: CreativeDetailLevel) {
+    props.setCreativeDetailMatrix((current) => ({ ...current, detailLevel }));
+  }
+
+  function updateMatrixField(section: MatrixSection, field: string, value: string) {
+    props.setCreativeDetailMatrix((current) => ({
+      ...current,
+      [section]: {
+        ...current[section],
+        [field]: splitMatrixInput(value)
+      }
+    }));
+  }
+
+  function resetFromTags() {
+    props.setCreativeDetailMatrix(buildInitialCreativeDetailMatrix(props.project, props.tagDraft));
+  }
+
+  return (
+    <section className="panel creative-detail-matrix-panel">
+      <PageHeader
+        title="创作细节矩阵"
+        description="把作品拆成主体、视觉、人物、叙事和负向约束，提升生成表达的细腻度。"
+        actions={
+          <>
+            <Button onClick={resetFromTags} disabled={props.loading}>
+              从标签重建
+            </Button>
+            <Button variant="primary" onClick={props.actions.saveCreativeDetailMatrix} disabled={props.loading || !props.project}>
+              保存矩阵
+            </Button>
+          </>
+        }
+      />
+      {!props.project ? (
+        <EmptyState title="未选择项目" description="创建或打开项目后，可以维护该项目的创作细节矩阵。" />
+      ) : (
+        <>
+          <div className="creative-detail-summary">
+            <div>
+              <span>细腻等级</span>
+              <select
+                value={props.creativeDetailMatrix.detailLevel}
+                onChange={(event) => updateDetailLevel(event.target.value as CreativeDetailLevel)}
+              >
+                {Object.entries(detailLevelLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <span>已填写维度</span>
+              <strong>{detailCount}</strong>
+            </div>
+            <div>
+              <span>当前分区</span>
+              <strong>{matrixTabItems.find((item) => item.id === activeTab)?.label}</strong>
+            </div>
+          </div>
+
+          <SubTabs
+            ariaLabel="创作细节矩阵分区"
+            items={matrixTabItems.map((item) => ({
+              id: item.id,
+              label: item.label,
+              description: item.description,
+              count: countTabDetails(props.creativeDetailMatrix, item.id)
+            }))}
+            activeId={activeTab}
+            onChange={setActiveTab}
+          />
+
+          <div className="creative-detail-field-grid">
+            {activeFields.map((field) => (
+              <label key={`${field.section}.${field.field}`}>
+                {field.label}
+                <textarea
+                  value={joinMatrixValues(readMatrixValues(props.creativeDetailMatrix, field.section, field.field))}
+                  onChange={(event) => updateMatrixField(field.section, field.field, event.target.value)}
+                />
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function tagFieldForContentItem(item: ContentItemDto, contentType: "image" | "video" | "short_drama") {
   if (item.type === "negative_constraint") return "constraints";
   if (item.type === "character_archetype" || item.type === "profession" || item.type === "makeup" || item.type === "outfit") {
@@ -340,6 +494,19 @@ function tagValueForContentItem(item: ContentItemDto) {
 
 function appendUnique(values: string[], value: string) {
   return values.includes(value) ? values : [...values, value];
+}
+
+function readMatrixValues(matrix: CreativeDetailMatrix, section: MatrixSection, field: string) {
+  const value = matrix[section][field as keyof (typeof matrix)[typeof section]];
+  return Array.isArray(value) ? value : [];
+}
+
+function countTabDetails(matrix: CreativeDetailMatrix, tab: MatrixTab) {
+  return matrixFields[tab].reduce((sum, field) => sum + readMatrixValues(matrix, field.section, field.field).length, 0);
+}
+
+function countMatrixDetails(matrix: CreativeDetailMatrix) {
+  return matrixTabItems.reduce((sum, tab) => sum + countTabDetails(matrix, tab.id), 0);
 }
 
 export function PromptEditorPanel(props: WorkbenchViewProps) {

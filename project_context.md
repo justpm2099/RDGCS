@@ -1,8 +1,8 @@
 # RDGCS Project Context
 
-更新时间：2026-07-07
+更新时间：2026-07-08
 
-用途：这是 RDGCS 的主项目记忆与开发进度交接文件。后续每次继续开发前，优先读取本文件，再读取 `README.md`、`RDGCS MVP PRD.md`、`docs/技术选型建议.md` 和当前打开任务相关代码。
+用途：这是 RDGCS 的主项目记忆与开发进度交接文件。后续每次继续开发前，优先读取本文件，再读取 `README.md`、`docs/README.md`、`docs/tasks/待开发任务列表.md` 和当前打开任务相关代码。
 
 ## 1. 项目目标
 
@@ -20,7 +20,7 @@ RDGCS 要解决的是：把普通用户的自然语言需求，转成可交互�
 -> 历史版本复用与二次修改
 ```
 
-当前优先级：图片/漫画主闭环已进入稳定产品化；P2 视频、短剧、导出和反馈闭环已收口，P3 Docker Compose、VPS 部署文档、Cloudflare 兼容迁移文档、日志观测和 Workflow run/step 审计已完成。当前确认单用户模式，P3-005 用户与权限暂停；CONTENT-001 素材内容库 schema 与分类体系、CONTENT-002 内置基础素材包 seed、CONTENT-003 素材库 UI 与浏览筛选、CONTENT-004 创作流程素材套用入口、CONTENT-005 GitHub/本地文件导入 Wizard 已完成，下一步进入 CONTENT-006 来源、license 和风险过滤。
+当前优先级：图片/漫画主闭环已进入稳定产品化；P2 视频、短剧、导出和反馈闭环已收口，P3 Docker Compose、VPS 部署文档、Cloudflare 兼容迁移文档、日志观测和 Workflow run/step 审计已完成。当前确认单用户模式，P3-005 用户与权限暂停；CONTENT-001 至 CONTENT-005 已完成，CONTENT-006 来源/license/风险过滤在研究学习阶段暂停。QUALITY 创作定位与细节矩阵阶段已完成 QUALITY-001 至 QUALITY-007：项目创建已支持作品用途/受众/平台/细腻等级，图片工作区已支持创作细节矩阵编辑与保存，图片 Prompt Compiler 已接入 Profile + Matrix，并完成“四季人生”用途对比验证。创建项目体验已修复：手动创建跳过慢速 AI intent，提交后关闭 Wizard 并在顶部显示后台计时与完成/失败通知。左侧导航已移除“当前项目”卡片，按起点、创作流程、生产管理、资源与配置分组；当前项目上下文只保留在顶部栏。Markdown 文档已归类到 `docs/product`、`docs/tasks`、`docs/ui`、`docs/architecture`、`docs/deployment`、`docs/operations`、`docs/validation`、`docs/research`。下一步可进入真实图质量迭代、历史扩展池任务，或按用户选择继续拆分新任务块。
 
 ## 2. 当前技术栈
 
@@ -72,16 +72,17 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 
 ### 4.1 文档与规划
 
-- 已重写 MVP PRD：`RDGCS MVP PRD.md`
-- 已完成开源项目借鉴分析：`开源项目功能借鉴分析.md`
-- 已创建第一版数据表说明：`RDGCS 第一版数据表 Schema.md`
-- 已创建开发任务清单：`RDGCS 开发任务清单.md`
-- 已创建技术选型建议：`docs/技术选型建议.md`
-- 已创建 UI 风格规范：`docs/UI风格规范.md`
-- 已创建 UI 优化任务清单：`docs/UI优化任务清单.md`
-- 已创建 UI 完整任务列表：`docs/UI完整任务列表.md`
-- 已创建 UI 迁移基线：`docs/UI迁移基线.md`
-- 已创建漫画 Batch 产品化任务拆解：`docs/漫画Batch产品化任务拆解.md`
+- 已重写 MVP PRD：`docs/product/RDGCS MVP PRD.md`
+- 已新增文档索引：`docs/README.md`
+- 已完成开源项目借鉴分析：`docs/research/开源项目功能借鉴分析.md`
+- 已创建第一版数据表说明：`docs/architecture/RDGCS 第一版数据表 Schema.md`
+- 已创建开发任务清单：`docs/tasks/RDGCS 开发任务清单.md`
+- 已创建技术选型建议：`docs/architecture/技术选型建议.md`
+- 已创建 UI 风格规范：`docs/ui/UI风格规范.md`
+- 已创建 UI 优化任务清单：`docs/ui/UI优化任务清单.md`
+- 已创建 UI 完整任务列表：`docs/ui/UI完整任务列表.md`
+- 已创建 UI 迁移基线：`docs/ui/UI迁移基线.md`
+- 已创建漫画 Batch 产品化任务拆解：`docs/tasks/漫画Batch产品化任务拆解.md`
 
 ### 4.2 基础项目骨架
 
@@ -208,10 +209,10 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 - 明确新 UI 方向：左侧导航、顶部工具栏、主内容展示区、Modal/Drawer 操作层。
 - 明确主页面以内容展示和状态管理为主，项目创建、AI 解析、生成配置等操作通过按钮触发。
 - 明确复杂创作流程，如漫画 storyboard，使用专注工作区，不塞进小弹窗。
-- 已新增规范文档：`docs/UI风格规范.md`。
-- 已新增任务文档：`docs/UI优化任务清单.md`。
-- 已新增完整执行总表：`docs/UI完整任务列表.md`。
-- 已新增迁移基线：`docs/UI迁移基线.md`。
+- 已新增规范文档：`docs/ui/UI风格规范.md`。
+- 已新增任务文档：`docs/ui/UI优化任务清单.md`。
+- 已新增完整执行总表：`docs/ui/UI完整任务列表.md`。
+- 已新增迁移基线：`docs/ui/UI迁移基线.md`。
 - 已完成第一版 `AppShell`、`SidebarNav`、`TopToolbar`。
 - 已新增 `dashboard/image/comic/assets/prompts/queue/...` 本地 view state。
 - 已把项目创建/AI 解析需求入口迁移到 Modal。
@@ -333,7 +334,7 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
   - 用户点击“确认并入队”后才调用 `createComicBatch`。
   - Chrome UI smoke 已覆盖确认弹窗：校验“确认漫画 Batch 入队”“预估成本”“重试策略”后再入队。
 - 已采纳弹出式结果查看原则：
-  - 已更新 `docs/UI风格规范.md`，新增“弹出式结果查看”规范。
+  - 已更新 `docs/ui/UI风格规范.md`，新增“弹出式结果查看”规范。
   - 后续图片资产、漫画 panel、Prompt 历史、任务详情等深度查看优先使用 Drawer/viewer，并支持上一项/下一项切换，避免为单个内容调整主页面框架。
 - 已完成 Block A-D 核心批次，并为 Block E/F 做好骨架：
   - `ComicCharacterLockSchema` 已扩展 `characterId`、`characterVersionId`、年龄/身份、面部特征、发型、体型、表情基调、禁用变化项等字段。
@@ -375,7 +376,7 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
   - Dashboard、Prompt 对比、历史列表、任务项、筛选栏、漫画/队列相关布局窄屏降为单栏。
   - 漫画截图 smoke 验证 1440px 和 390px 均无横向溢出。
 - 已完成 P0 Review 状态验收收口：
-  - `docs/UI完整任务列表.md` 中表格级 `Review` 状态已清零。
+  - `docs/ui/UI完整任务列表.md` 中表格级 `Review` 状态已清零。
   - 窄屏导航、项目/意图 Modal、草图/高清图入口、资产网格/Drawer、Prompt 版本/回滚、job/batch 队列、AI Center 配置展示和 feature 模块化均已复验为 `Done`。
   - `WorkflowModal` 作为项目创建和意图解析的当前通用 Modal 实现；prompt/queue 更细 types/mappers 拆分归入 P1 优化，不再阻塞 P0。
 - 已完成 P1 模板库详情、CRUD 与套用入口：
@@ -399,7 +400,7 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
   - `AiCenterView` 已展示 assistant、intent、review、image、image_draft 路由，provider/model/default parameters、provider 密钥配置状态和成本估算配置。
   - UI/API smoke 已增加 AI Center config 断言；页面只展示 `apiKeyConfigured` 状态，不渲染密钥明文。
 - 已完成 P1 人工验收清单：
-  - 新增 `docs/人工验收清单.md`，把 smoke 覆盖的主链路转成可人工逐页勾选的 checklist。
+  - 新增 `docs/validation/人工验收清单.md`，把 smoke 覆盖的主链路转成可人工逐页勾选的 checklist。
   - 清单覆盖工作台、项目/意图解析、图片生成、资产库、Prompt 版本、任务队列、漫画套图、角色库、模板库、AI Center、响应式、维护入口和可选真实模型验收。
   - 清单内保留验收记录表和问题记录表，便于阶段验收时记录项目 ID、结论和问题处理状态。
 - 已完成 P1 Intent Analysis 延迟优化：
@@ -414,13 +415,13 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 最近一次完整验证（2026-07-07，P3-003 Cloudflare 兼容迁移文档）：
 
 - 按 Cloudflare 平台技能和官方 docs 核对 Pages/Workers Static Assets、R2、Queues、Hyperdrive 的产品边界。
-- 新增 `docs/Cloudflare兼容迁移文档.md`：
+- 新增 `docs/deployment/Cloudflare兼容迁移文档.md`：
   - 明确迁移阶段：VPS baseline -> Web 静态迁移 -> R2 -> Edge Gateway Worker -> Workers + Hyperdrive 轻量 API -> Queues ingress -> 长期 Cloudflare-only 可选路线。
   - 明确先迁 Web/R2/边缘网关，generation worker、Python Agent、PostgreSQL 主库和真实重任务继续留 VPS。
   - 记录当前阻塞点：Node server entry、`pg.Pool`、本地 fs storage、key file secrets、长驻 worker runner。
   - 补充 env/secrets 映射、仓库结构建议、阶段验收清单和回滚策略。
 - README 已增加 Cloudflare migration 文档入口。
-- `docs/技术选型建议.md` 的 Cloudflare 兼容路径已指向 `docs/Cloudflare兼容迁移文档.md`。
+- `docs/architecture/技术选型建议.md` 的 Cloudflare 兼容路径已指向 `docs/deployment/Cloudflare兼容迁移文档.md`。
 - `pnpm typecheck` 通过。
 - `pnpm build` 通过。
 - `pnpm smoke:api` 通过：
@@ -437,12 +438,12 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 
 上一轮完整验证（2026-07-07，P3-002 VPS 部署文档）：
 
-- 新增 `docs/VPS部署文档.md`，覆盖 Ubuntu VPS、systemd、Caddy/Nginx、Node API、generation worker、PostgreSQL、local storage/MinIO、可选 Python Agent、备份、升级回滚和验收。
+- 新增 `docs/deployment/VPS部署文档.md`，覆盖 Ubuntu VPS、systemd、Caddy/Nginx、Node API、generation worker、PostgreSQL、local storage/MinIO、可选 Python Agent、备份、升级回滚和验收。
 - 新增 API 生产启动脚本：
   - `pnpm --filter @rdgcs/api start`
   - `pnpm --filter @rdgcs/api start:worker`
 - README 已增加单机 VPS 部署文档入口。
-- `docs/技术选型建议.md` 的 Ubuntu VPS MVP 小节已指向 `docs/VPS部署文档.md`。
+- `docs/architecture/技术选型建议.md` 的 Ubuntu VPS MVP 小节已指向 `docs/deployment/VPS部署文档.md`。
 - `pnpm typecheck` 通过。
 - `pnpm build` 通过。
 - `pnpm smoke:api` 通过：
@@ -560,7 +561,7 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
   - API mock batch: `e9c72343-d214-480a-8551-7241cfd5209c`
 - `pnpm smoke:ui` 通过：
   - UI smoke project: `b094e8a4-8e21-44af-95b5-a55dd06ed923`
-- 本轮新增文档：`docs/人工验收清单.md`。
+- 本轮新增文档：`docs/validation/人工验收清单.md`。
 
 上一轮完整验证（2026-07-07，P1 AI Center 设置增强）：
 
@@ -738,7 +739,7 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 
 - 今日主任务“任务块 1：资产与队列收尾”已完成；P1 模板库、大图结果 viewer、Prompt/queue 局部 types/mappers、AI Center 设置增强、人工验收清单、Intent Analysis 延迟优化也已完成；P2-001 Video Prompt Compiler 深化、P2-002 视频镜头列表编辑 UI、P2-003 视频生成队列接入、P2-004 短剧 pipeline 深化、P2-005 导出能力和 P2-006 反馈闭环已完成。
 - 已完成资产物理对象清理维护入口、队列观测摘要、旧 smoke pending job 清理策略，并完成前端入口和 smoke 覆盖。
-- 文档已同步：`project_context.md`、`README.md`、`docs/UI完整任务列表.md`、`docs/漫画Batch产品化任务拆解.md`。
+- 文档已同步：`project_context.md`、`README.md`、`docs/ui/UI完整任务列表.md`、`docs/tasks/漫画Batch产品化任务拆解.md`。
 - 当前目录 `/home/z/Desktop/RDGCS` 不是 git 仓库，`git status` / `git diff` 不可用；后续继续用测试命令、文件搜索和关键文件检查做收尾确认。
 
 今日验证命令：
@@ -764,13 +765,13 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 
 1. 进入漫画模板库/模板版本/复用记录：预设四格、分镜短篇、角色设定页、表情包套图等模板。
 2. 或进入 Python Agent 与 TypeScript API 的责任边界细化。
-3. 需要阶段验收时，按 `docs/人工验收清单.md` 逐页执行并记录问题。
+3. 需要阶段验收时，按 `docs/validation/人工验收清单.md` 逐页执行并记录问题。
 
 明天开工前建议先读：
 
 - `project_context.md`
-- `docs/漫画Batch产品化任务拆解.md`
-- `docs/UI完整任务列表.md`
+- `docs/tasks/漫画Batch产品化任务拆解.md`
+- `docs/ui/UI完整任务列表.md`
 - `README.md`
 
 注意事项：
@@ -944,7 +945,7 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
   - 3 个 job 全部 `completed`。
   - 生成 3 个 asset。
   - asset content endpoint 返回有效 PNG。
-- 密钥扫描无真实 key 泄露，只有 `开源项目功能借鉴分析.md` 中 `task-queue` 文本假阳性。
+- 密钥扫描无真实 key 泄露，只有 `docs/research/开源项目功能借鉴分析.md` 中 `task-queue` 文本假阳性。
 - 收尾时 RDGCS API/Web/Postgres/MinIO 均已停止，约定端口空闲。
 
 历史真实生图验证：
@@ -996,7 +997,7 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 - [x] Intent Analysis 延迟优化：已消除前端二次分析，支持 intent route 独立 provider/model/timeout/cache/fallback。
 - [x] UI 样式收口：CSS 变量、按钮/输入/列表项、状态色统一，清理旧三栏遗留样式。
 - [x] 响应式专项检查：已补 1440 桌面和 390 窄屏截图检查，核心工作区、弹窗/Drawer 不横向溢出。
-- [x] 人工验收清单：已新增 `docs/人工验收清单.md`，可按页面逐项验收并记录问题。
+- [x] 人工验收清单：已新增 `docs/validation/人工验收清单.md`，可按页面逐项验收并记录问题。
 - [x] README 前端验收说明：补本地启动、smoke、真实小样、端口检查说明。
 
 ### Block E：内容库与模板体系
@@ -1027,8 +1028,8 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 目标：从本地 MVP 平稳走向 VPS/Cloudflare 兼容部署。
 
 - [x] 本地 Docker Compose 完整化：已新增 `app` profile、`deps` 初始化服务、API/Web/worker 容器、健康检查、mock 生成默认值和 README 一键启动说明。
-- [x] VPS 部署方案：已新增 `docs/VPS部署文档.md`，覆盖 Caddy/Nginx、Node API、generation worker、Postgres、MinIO/local storage、systemd、备份和验收。
-- [x] Cloudflare 兼容方案：已新增 `docs/Cloudflare兼容迁移文档.md`，覆盖 Pages/Workers Static Assets、R2、Edge Gateway Worker、Hyperdrive、Queues、env/secrets、验收和回滚。
+- [x] VPS 部署方案：已新增 `docs/deployment/VPS部署文档.md`，覆盖 Caddy/Nginx、Node API、generation worker、Postgres、MinIO/local storage、systemd、备份和验收。
+- [x] Cloudflare 兼容方案：已新增 `docs/deployment/Cloudflare兼容迁移文档.md`，覆盖 Pages/Workers Static Assets、R2、Edge Gateway Worker、Hyperdrive、Queues、env/secrets、验收和回滚。
 - [x] 日志与观测：已新增全局观测 API、worker 结构化日志、Dashboard/任务列表运行观测面板，覆盖 job latency、失败率、provider error 和成本估算汇总。
 - [ ] 用户/鉴权：Paused。当前确认单用户本地/VPS MVP，暂不实现账号、项目权限和用户级 API key 管理；公网部署前由反代 Basic Auth、Cloudflare Access、VPN 或内网访问兜底。
 - [x] Workflow run/step 审计：已新增 `workflow_runs/workflow_steps`、关键流程打点、查询 API 和任务详情审计时间线。
@@ -1044,19 +1045,26 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 ## 8. 重要文件索引
 
 - `README.md`：运行和 API 摘要。
-- `RDGCS MVP PRD.md`：MVP 产品需求。
-- `RDGCS 开发任务清单.md`：原始里程碑任务清单。
-- `docs/技术选型建议.md`：技术栈、部署路径和开源项目对应关系。
-- `docs/VPS部署文档.md`：单机 VPS 部署、systemd、反代、存储、备份和验收手册。
-- `docs/Cloudflare兼容迁移文档.md`：Pages/Workers/R2/Queues/Hyperdrive 分阶段迁移路线、环境变量映射和回滚策略。
-- `docs/UI风格规范.md`：前端产品化风格、布局、组件和交互规范。
-- `docs/UI优化任务清单.md`：前端 UI 架构重构和模块迁移任务。
-- `docs/UI完整任务列表.md`：可逐项更新状态的 UI 重构完整执行总表。
-- `docs/人工验收清单.md`：可逐页执行的人工验收 checklist 和问题记录表。
-- `docs/UI迁移基线.md`：旧三栏功能迁移到新 UI 架构的基线映射。
-- `docs/漫画Batch产品化任务拆解.md`：漫画 Batch 产品化任务拆解和当前代码盘点。
-- `docs/素材内容库增强任务拆解.md`：CONTENT-LIB 素材内容库 schema、导入、套用和复用记录任务拆解。
-- `docs/待开发任务列表.md`：当前仍需开发、验收收口和后续扩展的优先级总表。
+- `docs/README.md`：文档分类索引。
+- `docs/product/RDGCS MVP PRD.md`：MVP 产品需求。
+- `docs/product/产品需求文档 PRD.md`：早期完整产品概念文档。
+- `docs/tasks/RDGCS 开发任务清单.md`：原始里程碑任务清单。
+- `docs/research/开源项目功能借鉴分析.md`：GitHub 同类项目与可借鉴模块分析。
+- `docs/architecture/技术选型建议.md`：技术栈、部署路径和开源项目对应关系。
+- `docs/architecture/RDGCS 第一版数据表 Schema.md`：MVP 数据表设计。
+- `docs/operations/AI Center 配置.md`：模型路由和 provider 配置说明。
+- `docs/operations/RDGCS运行边界与本机规范.md`：本机端口和运行边界。
+- `docs/deployment/VPS部署文档.md`：单机 VPS 部署、systemd、反代、存储、备份和验收手册。
+- `docs/deployment/Cloudflare兼容迁移文档.md`：Pages/Workers/R2/Queues/Hyperdrive 分阶段迁移路线、环境变量映射和回滚策略。
+- `docs/ui/UI风格规范.md`：前端产品化风格、布局、组件和交互规范。
+- `docs/ui/UI优化任务清单.md`：前端 UI 架构重构和模块迁移任务。
+- `docs/ui/UI完整任务列表.md`：可逐项更新状态的 UI 重构完整执行总表。
+- `docs/validation/人工验收清单.md`：可逐页执行的人工验收 checklist 和问题记录表。
+- `docs/ui/UI迁移基线.md`：旧三栏功能迁移到新 UI 架构的基线映射。
+- `docs/tasks/漫画Batch产品化任务拆解.md`：漫画 Batch 产品化任务拆解和当前代码盘点。
+- `docs/tasks/素材内容库增强任务拆解.md`：CONTENT-LIB 素材内容库 schema、导入、套用和复用记录任务拆解。
+- `docs/tasks/创作定位与细节矩阵任务拆解.md`：Creative Profile 与 Detail Matrix 质量提升任务。
+- `docs/tasks/待开发任务列表.md`：当前仍需开发、验收收口和后续扩展的优先级总表。
 - `infra/docker-compose.yml`：本地 Docker Compose，支持基础设施和完整 app profile。
 - `.env.example`：本地和 Compose 环境变量模板。
 - `package.json`：根工作区脚本，包含 host dev、Compose dev、smoke 和维护命令。
