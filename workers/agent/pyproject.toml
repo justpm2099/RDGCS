@@ -1,0 +1,17 @@
+[project]
+name = "rdgcs-agent"
+version = "0.1.0"
+description = "Python AI workflow worker for RDGCS."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115.0",
+  "pydantic>=2.10.0",
+  "uvicorn[standard]>=0.32.0"
+]
+
+[tool.uv]
+package = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

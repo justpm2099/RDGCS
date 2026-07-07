@@ -1,0 +1,31 @@
+{
+  "name": "@rdgcs/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "dev:worker": "tsx watch src/worker.ts",
+    "worker": "tsx src/worker.ts",
+    "start": "node dist/apps/api/src/index.js",
+    "start:worker": "node dist/apps/api/src/worker.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1079.0",
+    "@hono/node-server": "^1.13.8",
+    "@rdgcs/core": "workspace:*",
+    "@rdgcs/model-adapters": "workspace:*",
+    "hono": "^4.6.16",
+    "pg": "^8.22.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.20.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
