@@ -1,4 +1,5 @@
 import "./env";
+import { randomUUID } from "node:crypto";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -33,11 +34,13 @@ import {
   DeriveTagSetRequestSchema,
   CompileImagePromptRequestSchema,
   ExportPromptArtifactRequestSchema,
+  PreviewImageDirectionCardsRequestSchema,
   CreateIntentRequestSchema,
   EditImagePromptRequestSchema,
   EditVideoPromptPackRequestSchema,
   ImagePromptSpecSchema,
   makeMockIntentAnalysis,
+  QueueImageDirectionCardsRequestSchema,
   QueueImageGenerationRequestSchema,
   QueueVideoGenerationRequestSchema,
   RegenerateImprovementPlanRequestSchema,
@@ -52,19 +55,22 @@ import {
   UpdateTagTemplateRequestSchema,
   UpdateTagSetRequestSchema
 } from "@rdgcs/core";
-import type { ComicCharacterLock, GenerateImageRequest } from "@rdgcs/core";
+import type { ComicCharacterLock, CreativeBackground, CreativeVisualRole, GenerateImageRequest } from "@rdgcs/core";
 import { resolveAiRoute } from "./ai-center/config";
 import {
   buildAiCenterCatalog,
   getAiCenterStatus,
   runAiAssistant,
+  runAiCenterHealthCheck,
   runIntentAnalysis
 } from "./ai-center/service";
 import { analyzeIntentWithWorker } from "./agent-client";
 import { buildComicStoryboard, compileComicPanelPrompt, estimateComicBatchCost } from "./comic-batch";
+import { evaluateCreativeConsistency } from "./creative-consistency-gate";
 import { pool, queryOne } from "./db";
 import { enqueueImageGenerationJob, enqueueVideoGenerationJob } from "./generation-runner";
 import { handleRouteError, jsonError } from "./http";
+import { buildImageDirectionCards } from "./image-direction-cards";
 import { ensureDatabaseSchema } from "./migrations";
 import { compileImagePrompt } from "./prompt-compiler";
 import { exportPromptArtifact } from "./prompt-exporter";
@@ -157,10 +163,15 @@ await ensureDatabaseSchema();
 
 const app = new Hono();
 
+app.use("*", async (c, next) => {
+  c.header("x-request-id", c.req.header("x-request-id") ?? randomUUID());
+  await next();
+});
+
 app.use(
   "*",
   cors({
-    origin: ["http://localhost:21173", "http://127.0.0.1:21173"],
+    origin: buildCorsOrigin(),
     allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"]
   })
 );
@@ -182,11 +193,50 @@ app.get("/health/db", async (c) => {
   }
 });
 
+app.get("/ready", async (c) => {
+  const checks = {
+    api: true,
+    db: false,
+    aiCenter: false
+  };
+
+  try {
+    const row = await queryOne<{ ok: number }>("select 1 as ok");
+    checks.db = row?.ok === 1;
+  } catch {
+    checks.db = false;
+  }
+
+  try {
+    const runtime = getAiCenterStatus();
+    checks.aiCenter = Object.keys(runtime.providers).length > 0;
+  } catch {
+    checks.aiCenter = false;
+  }
+
+  const ok = checks.api && checks.db;
+  return c.json({ ok, checks }, ok ? 200 : 503);
+});
+
 app.get("/api/ai-center/config", async (c) => {
   try {
     const runtime = getAiCenterStatus();
     const catalog = await syncModelCatalog(buildAiCenterCatalog());
     return c.json({ runtime, catalog });
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.post("/api/ai-center/health-check", async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const routeKeys = Array.isArray(body.routeKeys)
+      ? body.routeKeys.filter((item: unknown): item is string => typeof item === "string")
+      : undefined;
+    const live = typeof body.live === "boolean" ? body.live : undefined;
+    const result = await runAiCenterHealthCheck({ routeKeys, live });
+    return c.json(result);
   } catch (error) {
     return handleRouteError(c, error);
   }
@@ -463,6 +513,8 @@ app.post("/api/projects/:projectId/prompts/compile-image", async (c) => {
       targetProvider: parsed.targetProvider === "generic" ? imageRoute.providerKey : parsed.targetProvider,
       targetModel: parsed.targetModel === "generic-image" ? imageRoute.modelKey : parsed.targetModel,
       creativeProfile: project.metadata.creativeProfile,
+      creativeBackground: project.metadata.creativeBackground,
+      creativeVisualRole: project.metadata.creativeVisualRole,
       creativeDetailMatrix: project.metadata.creativeDetailMatrix
     });
     const promptArtifact = await createPromptArtifact({
@@ -474,6 +526,29 @@ app.post("/api/projects/:projectId/prompts/compile-image", async (c) => {
     });
 
     return c.json({ promptArtifact, spec }, 201);
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.post("/api/projects/:projectId/prompts/:promptArtifactId/consistency-check", async (c) => {
+  try {
+    const projectId = c.req.param("projectId");
+    const [project, promptArtifact] = await Promise.all([
+      getProject(projectId),
+      getPromptArtifact(c.req.param("promptArtifactId"))
+    ]);
+    if (promptArtifact.projectId !== projectId) {
+      return jsonError(c, 400, "invalid_request", "Prompt artifact does not belong to this project.");
+    }
+    const prompt = ImagePromptSpecSchema.parse(promptArtifact.promptJson);
+    return c.json({
+      result: evaluateCreativeConsistency({
+        project,
+        promptArtifact,
+        prompt
+      })
+    });
   } catch (error) {
     return handleRouteError(c, error);
   }
@@ -1028,6 +1103,123 @@ app.post("/api/projects/:projectId/images/generate", async (c) => {
   }
 });
 
+app.post("/api/projects/:projectId/images/direction-cards/preview", async (c) => {
+  try {
+    const projectId = c.req.param("projectId");
+    const body = await c.req.json().catch(() => null);
+    const parsed = PreviewImageDirectionCardsRequestSchema.parse(body);
+    await getProject(projectId);
+    const targetProvider = parsed.targetProvider === "generic" ? resolveAiRoute("image_draft").providerKey : parsed.targetProvider;
+    const targetModel = parsed.targetModel === "generic-image" ? resolveAiRoute("image_draft").modelKey : parsed.targetModel;
+    const cards = buildImageDirectionCards({
+      rawInput: parsed.rawInput,
+      targetProvider,
+      targetModel,
+      count: parsed.count
+    });
+    return c.json({ cards });
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.post("/api/projects/:projectId/images/direction-cards/generate", async (c) => {
+  try {
+    const projectId = c.req.param("projectId");
+    const body = await c.req.json().catch(() => null);
+    const parsed = QueueImageDirectionCardsRequestSchema.parse(body);
+    await getProject(projectId);
+    const route = resolveAiRoute(parsed.route);
+    const cards = buildImageDirectionCards({
+      rawInput: parsed.rawInput,
+      targetProvider: route.providerKey,
+      targetModel: route.modelKey,
+      count: parsed.count
+    });
+    const batch = await createGenerationBatch({
+      projectId,
+      name: `16宫格方向卡 ${parsed.rawInput.slice(0, 40)}`,
+      modality: "image",
+      priority: parsed.priority,
+      requestPayload: parsed,
+      metadata: {
+        directionCardBatch: true,
+        rawInput: parsed.rawInput,
+        cardCount: cards.length
+      },
+      estimatedReadyAt: estimateBatchReadyAt(cards.length)
+    });
+    const promptArtifacts = [];
+    const tagSets = [];
+    const jobs = [];
+
+    for (const card of cards) {
+      const tagSet = await createTagSet({
+        projectId,
+        name: `${card.title} 标签`,
+        tags: card.tags,
+        missingFields: [],
+        confirmedByUser: true,
+        confirmationSummary: `16宫格方向卡自动确认：${card.title}`
+      });
+      const promptArtifact = await createGenericPromptArtifact({
+        projectId,
+        tagSetId: tagSet.id,
+        type: "image_prompt",
+        targetProvider: route.providerKey,
+        targetModel: route.modelKey,
+        title: `${card.title} Prompt`,
+        positivePrompt: card.prompt.positive_prompt,
+        negativePrompt: card.prompt.negative_prompt ?? null,
+        promptJson: card.prompt,
+        parameters: {
+          ...card.prompt.parameters,
+          direction_card: {
+            cardId: card.cardId,
+            index: card.index,
+            title: card.title,
+            dimensions: card.dimensions,
+            summary: card.summary
+          }
+        },
+        compilerVersion: "image_direction_cards_v1",
+        createdBy: "system"
+      });
+      const generationJob = await enqueueImageGenerationJob({
+        projectId,
+        batchId: batch.id,
+        request: {
+          promptArtifactId: promptArtifact.id,
+          route: parsed.route,
+          mode: parsed.mode,
+          size: parsed.size,
+          quality: parsed.quality
+        },
+        priority: parsed.priority,
+        maxAttempts: parsed.maxAttempts
+      });
+      tagSets.push(tagSet);
+      promptArtifacts.push(promptArtifact);
+      jobs.push(generationJob);
+    }
+
+    const refreshedBatch = await refreshGenerationBatchStats(batch.id);
+    return c.json(
+      {
+        batch: refreshedBatch,
+        cards,
+        tagSets,
+        promptArtifacts,
+        jobs,
+        pollingUrl: `/api/generation-batches/${batch.id}`
+      },
+      202
+    );
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
 app.post("/api/projects/:projectId/images/batches", async (c) => {
   try {
     const projectId = c.req.param("projectId");
@@ -1543,12 +1735,14 @@ app.get("/api/assets/:assetId/content", async (c) => {
   try {
     const asset = await getAsset(c.req.param("assetId"));
     const object = await readStoredAsset(asset);
-    return new Response(object.body as BodyInit, {
-      headers: {
-        "Content-Type": object.mimeType,
-        "Cache-Control": "private, max-age=3600"
-      }
-    });
+    const headers: Record<string, string> = {
+      "Content-Type": object.mimeType,
+      "Cache-Control": "private, max-age=3600"
+    };
+    if (c.req.query("download") === "1") {
+      headers["Content-Disposition"] = `attachment; filename="${makeAssetDownloadFilename(asset)}"`;
+    }
+    return new Response(object.body as BodyInit, { headers });
   } catch (error) {
     return handleRouteError(c, error);
   }
@@ -2005,15 +2199,16 @@ app.post("/api/projects/:projectId/templates/prompts/:templateId/apply", async (
 });
 
 const port = Number(process.env.API_PORT || 21187);
+const hostname = process.env.API_HOST || (process.env.LAN_ACCESS === "true" ? "0.0.0.0" : "127.0.0.1");
 
 serve(
   {
     fetch: app.fetch,
     port,
-    hostname: process.env.API_HOST || "127.0.0.1"
+    hostname
   },
   (info) => {
-    console.log(`RDGCS API listening on http://localhost:${info.port}`);
+    console.log(`RDGCS API listening on http://${hostname}:${info.port}`);
   }
 );
 
@@ -2022,7 +2217,12 @@ process.on("SIGINT", async () => {
   process.exit(0);
 });
 
-async function analyzeIntent(input: { rawInput: string; contentType?: "image" | "video" | "short_drama" }) {
+async function analyzeIntent(input: {
+  rawInput: string;
+  contentType?: "image" | "video" | "short_drama";
+  creativeBackground?: CreativeBackground;
+  creativeVisualRole?: CreativeVisualRole;
+}) {
   if (process.env.AI_INTENT_ANALYZER === "worker") {
     try {
       const analysis = await analyzeIntentWithWorker(input);
@@ -2308,6 +2508,19 @@ function renderPromptTemplate(templateBody: string, variables: Record<string, un
     if (typeof value === "object") return JSON.stringify(value);
     return String(value);
   });
+}
+
+function buildCorsOrigin() {
+  if (process.env.LAN_ACCESS === "true") {
+    return "*";
+  }
+  return ["http://localhost:21173", "http://127.0.0.1:21173"];
+}
+
+function makeAssetDownloadFilename(asset: Awaited<ReturnType<typeof getAsset>>) {
+  const extension = asset.mimeType?.split("/")[1]?.split(";")[0] || "bin";
+  const baseName = (asset.title || asset.id).replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  return `${baseName || asset.id}.${extension === "jpeg" ? "jpg" : extension}`;
 }
 
 function readStorageKey(metadata: Record<string, unknown>) {

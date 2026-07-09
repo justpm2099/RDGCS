@@ -9,11 +9,13 @@ import {
 } from "@rdgcs/core";
 import { resolveAiRoute } from "./ai-center/config";
 import { runImageGeneration } from "./ai-center/service";
+import { assertCreativeConsistencyForImageGeneration } from "./creative-consistency-gate";
 import {
   completeGenerationJob,
   createAsset,
   createGenerationJob,
   failGenerationJob,
+  getProject,
   getPromptArtifact,
   retryGenerationJob,
   updateGenerationJobProgress,
@@ -32,6 +34,7 @@ export async function enqueueImageGenerationJob(input: {
   maxAttempts?: number;
   costEstimate?: number;
 }): Promise<GenerationJobDto> {
+  const project = await getProject(input.projectId);
   const promptArtifact = await getPromptArtifact(input.request.promptArtifactId);
 
   if (promptArtifact.projectId !== input.projectId) {
@@ -39,6 +42,11 @@ export async function enqueueImageGenerationJob(input: {
   }
 
   const prompt = ImagePromptSpecSchema.parse(promptArtifact.promptJson);
+  const consistencyGate = assertCreativeConsistencyForImageGeneration({
+    project,
+    promptArtifact,
+    prompt
+  });
   const effectiveRouteKey = resolveImageRouteKey(input.request);
   const route = resolveAiRoute(effectiveRouteKey);
 
@@ -64,7 +72,8 @@ export async function enqueueImageGenerationJob(input: {
         positivePrompt: prompt.positive_prompt,
         negativePrompt: prompt.negative_prompt,
         parameters: prompt.parameters
-      }
+      },
+      creativeConsistencyGate: consistencyGate
     }
   });
 }
@@ -189,13 +198,14 @@ export async function processImageGenerationJob(job: GenerationJobDto): Promise<
     const errorMessage = error instanceof Error ? error.message : "Image generation failed.";
     const details = extractErrorDetails(error);
     const errorCode = extractErrorCode(error);
+    const responsePayload = buildFailureResponsePayload(errorCode, details);
 
-    if (job.attemptCount < job.maxAttempts) {
+    if (job.attemptCount < job.maxAttempts && shouldRetryGenerationError(errorCode, details)) {
       const retryDelaySeconds = Math.min(30 * 2 ** Math.max(job.attemptCount - 1, 0), 300);
       await retryGenerationJob(job.id, {
         errorCode,
         errorMessage,
-        responsePayload: details,
+        responsePayload,
         retryDelaySeconds
       });
     } else {
@@ -203,7 +213,7 @@ export async function processImageGenerationJob(job: GenerationJobDto): Promise<
         errorCode,
         errorMessage,
         latencyMs: Date.now() - startedAt,
-        responsePayload: details
+        responsePayload
       });
     }
 
@@ -273,13 +283,14 @@ export async function processVideoGenerationJob(job: GenerationJobDto): Promise<
     const errorMessage = error instanceof Error ? error.message : "Video generation failed.";
     const details = extractErrorDetails(error);
     const errorCode = extractErrorCode(error);
+    const responsePayload = buildFailureResponsePayload(errorCode, details);
 
-    if (job.attemptCount < job.maxAttempts) {
+    if (job.attemptCount < job.maxAttempts && shouldRetryGenerationError(errorCode, details)) {
       const retryDelaySeconds = Math.min(30 * 2 ** Math.max(job.attemptCount - 1, 0), 300);
       await retryGenerationJob(job.id, {
         errorCode,
         errorMessage,
-        responsePayload: details,
+        responsePayload,
         retryDelaySeconds
       });
     } else {
@@ -287,7 +298,7 @@ export async function processVideoGenerationJob(job: GenerationJobDto): Promise<
         errorCode,
         errorMessage,
         latencyMs: Date.now() - startedAt,
-        responsePayload: details
+        responsePayload
       });
     }
 
@@ -428,6 +439,9 @@ function summarizeProviderResponse(rawResponse: unknown): Record<string, unknown
 }
 
 function extractErrorCode(error: unknown) {
+  const details = extractErrorDetails(error);
+  const providerCode = readProviderErrorCode(details);
+  if (providerCode) return providerCode;
   if (isRecord(error) && typeof error.code === "string") return error.code;
   return "provider_error";
 }
@@ -436,6 +450,52 @@ function extractErrorDetails(error: unknown): Record<string, unknown> {
   if (isRecord(error) && isRecord(error.details)) return error.details;
   if (error instanceof Error) return { message: error.message };
   return { message: "Unknown error" };
+}
+
+function shouldRetryGenerationError(errorCode: string, details: Record<string, unknown>) {
+  return !isContentPolicyRejection(errorCode, details);
+}
+
+function buildFailureResponsePayload(errorCode: string, details: Record<string, unknown>) {
+  if (!isContentPolicyRejection(errorCode, details)) return details;
+  return {
+    ...details,
+    reviewRequired: true,
+    reviewReason: "provider_content_policy_rejection",
+    allowedNextActions: ["revise_prompt_with_user_confirmation", "switch_provider", "stop_direction"],
+    autoRewriteAllowed: false
+  };
+}
+
+function isContentPolicyRejection(errorCode: string, details: Record<string, unknown>) {
+  if (errorCode === "content_policy_violation") return true;
+  const providerCode = readProviderErrorCode(details);
+  if (providerCode === "content_policy_violation") return true;
+  const providerType = readProviderErrorType(details);
+  if (providerType === "image_generation_user_error") return true;
+  const message = readProviderErrorMessage(details).toLowerCase();
+  return message.includes("content policy") || message.includes("内容策略") || message.includes("系统拦截");
+}
+
+function readProviderErrorCode(details: Record<string, unknown>) {
+  const error = details.error;
+  if (isRecord(error) && typeof error.code === "string") return error.code;
+  if (typeof details.code === "string") return details.code;
+  return null;
+}
+
+function readProviderErrorType(details: Record<string, unknown>) {
+  const error = details.error;
+  if (isRecord(error) && typeof error.type === "string") return error.type;
+  if (typeof details.type === "string") return details.type;
+  return null;
+}
+
+function readProviderErrorMessage(details: Record<string, unknown>) {
+  const error = details.error;
+  if (isRecord(error) && typeof error.message === "string") return error.message;
+  if (typeof details.message === "string") return details.message;
+  return "";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

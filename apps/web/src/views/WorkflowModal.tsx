@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { creativeProfilePresets, type CreativeDetailLevel, type CreativeProfile } from "@rdgcs/core";
+import {
+  creativeProfilePresets,
+  creativeVisualRolePresets,
+  type CreativeBackground,
+  type CreativeDetailLevel,
+  type CreativeProfile,
+  type CreativeVisualRole
+} from "@rdgcs/core";
 
 import { Button, Modal } from "../components/ui";
 import type { ActiveModal, ProjectCreationMode, ProjectDto, WorkflowStartInput } from "../types";
 import { examples } from "../types";
 
-type WizardStep = "method" | "type" | "profile" | "content" | "review";
+type WizardStep = "method" | "type" | "profile" | "background" | "visualRole" | "content" | "review";
 
 type CreationMethod = {
   id: ProjectCreationMode;
@@ -95,6 +102,8 @@ export function WorkflowModal(props: {
   const [projectTitle, setProjectTitle] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
   const [creativeProfile, setCreativeProfile] = useState<CreativeProfile>(createDefaultCreativeProfile);
+  const [creativeBackground, setCreativeBackground] = useState<CreativeBackground>(createDefaultCreativeBackground);
+  const [creativeVisualRole, setCreativeVisualRole] = useState<CreativeVisualRole>(createDefaultCreativeVisualRole);
 
   const selectedType = useMemo(
     () => contentTypes.find((item) => item.id === contentType) ?? contentTypes[0]!,
@@ -108,6 +117,10 @@ export function WorkflowModal(props: {
     () => creativeProfilePresets.find((item) => item.id === creativeProfile.usage) ?? creativeProfilePresets[0]!,
     [creativeProfile.usage]
   );
+  const selectedVisualRolePreset = useMemo(
+    () => creativeVisualRolePresets.find((item) => item.role.role === creativeVisualRole.role) ?? creativeVisualRolePresets[0]!,
+    [creativeVisualRole.role]
+  );
   const rawInput = props.rawInput;
   const effectiveRawInput = buildEffectiveRawInput({
     creationMode,
@@ -115,6 +128,8 @@ export function WorkflowModal(props: {
     projectTitle,
     projectDescription,
     creativeProfile,
+    creativeBackground,
+    creativeVisualRole,
     rawInput
   });
   const canContinue = canContinueStep(step, {
@@ -133,6 +148,8 @@ export function WorkflowModal(props: {
     setProjectTitle("");
     setProjectDescription("");
     setCreativeProfile(createDefaultCreativeProfile());
+    setCreativeBackground(createDefaultCreativeBackground());
+    setCreativeVisualRole(createDefaultCreativeVisualRole());
     if (!props.rawInput.trim()) props.setRawInput(contentTypes[0]!.sample);
   }, [props.activeModal]);
 
@@ -148,6 +165,14 @@ export function WorkflowModal(props: {
       return;
     }
     if (step === "profile") {
+      setStep("background");
+      return;
+    }
+    if (step === "background") {
+      setStep("visualRole");
+      return;
+    }
+    if (step === "visualRole") {
       if ((creationMode === "ai" || creationMode === "template") && !rawInput.trim()) {
         props.setRawInput(selectedType.sample);
       }
@@ -165,6 +190,14 @@ export function WorkflowModal(props: {
       return;
     }
     if (step === "content") {
+      setStep("visualRole");
+      return;
+    }
+    if (step === "visualRole") {
+      setStep("background");
+      return;
+    }
+    if (step === "background") {
       setStep("profile");
       return;
     }
@@ -200,6 +233,20 @@ export function WorkflowModal(props: {
     setCreativeProfile((current) => ({ ...current, [key]: value }));
   }
 
+  function updateCreativeBackground<Key extends keyof CreativeBackground>(key: Key, value: CreativeBackground[Key]) {
+    setCreativeBackground((current) => ({ ...current, [key]: value }));
+  }
+
+  function selectCreativeVisualRole(roleId: string) {
+    const preset = creativeVisualRolePresets.find((item) => item.id === roleId);
+    if (!preset) return;
+    setCreativeVisualRole(cloneCreativeVisualRole(preset.role));
+  }
+
+  function updateCreativeVisualRole<Key extends keyof CreativeVisualRole>(key: Key, value: CreativeVisualRole[Key]) {
+    setCreativeVisualRole((current) => ({ ...current, [key]: value }));
+  }
+
   async function createProject() {
     await props.onStartWorkflow({
       rawInput: effectiveRawInput,
@@ -207,7 +254,9 @@ export function WorkflowModal(props: {
       projectDescription,
       contentType,
       creationMode,
-      creativeProfile
+      creativeProfile,
+      creativeBackground,
+      creativeVisualRole
     });
   }
 
@@ -311,6 +360,93 @@ export function WorkflowModal(props: {
             </label>
           </div>
         ) : null}
+        {step === "background" ? (
+          <div className="wizard-content-step">
+            <div className="wizard-summary-strip">
+              <span>创作背景</span>
+              <strong>先确认内容底色，再进入生图或分镜流程</strong>
+            </div>
+            <label>
+              背景来源 / 梗的起因
+              <textarea
+                value={creativeBackground.context}
+                placeholder="例如：这个梗来自某个公共事件、社媒讨论、用户共识或品牌语境。"
+                onChange={(event) => updateCreativeBackground("context", event.target.value)}
+              />
+            </label>
+            <div className="creative-profile-fields">
+              <label>
+                要表达的观点
+                <textarea
+                  value={creativeBackground.viewpoint}
+                  placeholder="例如：想讽刺、赞美、解释、反转或强调什么。"
+                  onChange={(event) => updateCreativeBackground("viewpoint", event.target.value)}
+                />
+              </label>
+              <label>
+                受众默认知道什么
+                <textarea
+                  value={creativeBackground.audienceAssumption}
+                  placeholder="例如：观众需要理解的事件、人物印象、平台梗或行业背景。"
+                  onChange={(event) => updateCreativeBackground("audienceAssumption", event.target.value)}
+                />
+              </label>
+            </div>
+            <label>
+              表达边界 / 不要误读
+              <textarea
+                value={creativeBackground.boundaries}
+                placeholder="例如：这是讽刺隐喻，不要做成真实新闻截图；避免虚构事实或过度解释。"
+                onChange={(event) => updateCreativeBackground("boundaries", event.target.value)}
+              />
+            </label>
+          </div>
+        ) : null}
+        {step === "visualRole" ? (
+          <div className="wizard-content-step">
+            <div className="wizard-summary-strip">
+              <span>视觉角色</span>
+              <strong>{selectedVisualRolePreset.label}</strong>
+            </div>
+            <OptionGrid
+              items={creativeVisualRolePresets}
+              selectedId={selectedVisualRolePreset.id}
+              onSelect={selectCreativeVisualRole}
+            />
+            <div className="creative-profile-fields">
+              <label>
+                专业方向
+                <input
+                  value={creativeVisualRole.specialty}
+                  onChange={(event) => updateCreativeVisualRole("specialty", event.target.value)}
+                />
+              </label>
+              <label>
+                选择理由
+                <textarea
+                  value={creativeVisualRole.rationale}
+                  placeholder="说明为什么这个主题更适合由该视觉职业来处理。"
+                  onChange={(event) => updateCreativeVisualRole("rationale", event.target.value)}
+                />
+              </label>
+            </div>
+            <label>
+              视觉语言
+              <input
+                value={creativeVisualRole.visualLanguage.join("、")}
+                onChange={(event) => updateCreativeVisualRole("visualLanguage", splitPriorityInput(event.target.value))}
+              />
+            </label>
+            <label>
+              Prompt 策略
+              <textarea
+                value={creativeVisualRole.promptStrategy}
+                placeholder="例如：用镜头、光线、姿态和服装定义性感，而不是只写抽象形容词。"
+                onChange={(event) => updateCreativeVisualRole("promptStrategy", event.target.value)}
+              />
+            </label>
+          </div>
+        ) : null}
         {step === "content" ? (
           <div className="wizard-content-step">
             <div className="wizard-summary-strip">
@@ -385,6 +521,14 @@ export function WorkflowModal(props: {
               </strong>
             </div>
             <div className="wizard-review-full">
+              <span>创作背景</span>
+              <p>{buildCreativeBackgroundContext(creativeBackground) || "未补充创作背景"}</p>
+            </div>
+            <div className="wizard-review-full">
+              <span>视觉角色</span>
+              <p>{buildCreativeVisualRoleContext(creativeVisualRole)}</p>
+            </div>
+            <div className="wizard-review-full">
               <span>初始内容</span>
               <p>{effectiveRawInput}</p>
             </div>
@@ -400,6 +544,8 @@ function WizardProgress(props: { step: WizardStep }) {
     { id: "method", label: "创建方式" },
     { id: "type", label: "项目类型" },
     { id: "profile", label: "作品定位" },
+    { id: "background", label: "创作背景" },
+    { id: "visualRole", label: "视觉角色" },
     { id: "content", label: "初始内容" },
     { id: "review", label: "确认创建" }
   ];
@@ -446,7 +592,7 @@ function canContinueStep(
     effectiveRawInput: string;
   }
 ) {
-  if (step === "method" || step === "type" || step === "profile") return true;
+  if (step === "method" || step === "type" || step === "profile" || step === "background" || step === "visualRole") return true;
   if (input.creationMode === "manual") return Boolean(input.projectTitle.trim() || input.rawInput.trim());
   return Boolean(input.projectTitle.trim() || input.rawInput.trim());
 }
@@ -457,6 +603,8 @@ function buildEffectiveRawInput(input: {
   projectTitle: string;
   projectDescription: string;
   creativeProfile: CreativeProfile;
+  creativeBackground: CreativeBackground;
+  creativeVisualRole: CreativeVisualRole;
   rawInput: string;
 }) {
   const rawInput = input.rawInput.trim();
@@ -464,7 +612,12 @@ function buildEffectiveRawInput(input: {
   const description = input.projectDescription.trim();
   const typeLabel = contentTypes.find((item) => item.id === input.contentType)?.label ?? "项目";
   const content = rawInput || [`创建${typeLabel}`, title, description].filter(Boolean).join("：");
-  return [buildCreativeProfileContext(input.creativeProfile), content ? `创作需求：${content}` : ""]
+  return [
+    buildCreativeProfileContext(input.creativeProfile),
+    buildCreativeBackgroundContext(input.creativeBackground),
+    buildCreativeVisualRoleContext(input.creativeVisualRole),
+    content ? `创作需求：${content}` : ""
+  ]
     .filter(Boolean)
     .join("\n");
 }
@@ -479,10 +632,30 @@ function createDefaultCreativeProfile() {
   return cloneCreativeProfile(creativeProfilePresets[0]!.profile);
 }
 
+function createDefaultCreativeBackground(): CreativeBackground {
+  return {
+    context: "",
+    viewpoint: "",
+    audienceAssumption: "",
+    boundaries: ""
+  };
+}
+
+function createDefaultCreativeVisualRole(): CreativeVisualRole {
+  return cloneCreativeVisualRole(creativeVisualRolePresets[0]!.role);
+}
+
 function cloneCreativeProfile(profile: CreativeProfile): CreativeProfile {
   return {
     ...profile,
     visualPriorities: [...profile.visualPriorities]
+  };
+}
+
+function cloneCreativeVisualRole(role: CreativeVisualRole): CreativeVisualRole {
+  return {
+    ...role,
+    visualLanguage: [...role.visualLanguage]
   };
 }
 
@@ -501,6 +674,29 @@ function buildCreativeProfileContext(profile: CreativeProfile) {
     `表达语气：${profile.tone}`,
     `细腻等级：${profile.detailLevel}`,
     profile.visualPriorities.length ? `视觉优先级：${profile.visualPriorities.join("、")}` : ""
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function buildCreativeBackgroundContext(background: CreativeBackground) {
+  return [
+    background.context.trim() ? `创作背景：${background.context.trim()}` : "",
+    background.viewpoint.trim() ? `表达观点：${background.viewpoint.trim()}` : "",
+    background.audienceAssumption.trim() ? `受众共识：${background.audienceAssumption.trim()}` : "",
+    background.boundaries.trim() ? `表达边界：${background.boundaries.trim()}` : ""
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function buildCreativeVisualRoleContext(role: CreativeVisualRole) {
+  return [
+    `视觉角色：${role.specialty || role.role}`,
+    role.rationale.trim() ? `角色理由：${role.rationale.trim()}` : "",
+    role.visualLanguage.length ? `视觉语言：${role.visualLanguage.join("、")}` : "",
+    role.promptStrategy.trim() ? `Prompt策略：${role.promptStrategy.trim()}` : "",
+    role.notes.trim() ? `角色备注：${role.notes.trim()}` : ""
   ]
     .filter(Boolean)
     .join("\n");

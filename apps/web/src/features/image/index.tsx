@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CreativeDetailLevel, CreativeDetailMatrix } from "@rdgcs/core";
 
 import { postJson } from "../../api/http";
@@ -11,6 +11,15 @@ import { buildImageGenerationStatusSummary, buildImageWorkflowSteps, summarizeTa
 
 type MatrixTab = "core" | "visual" | "character" | "symbol" | "negative";
 type MatrixSection = Exclude<keyof CreativeDetailMatrix, "version" | "detailLevel">;
+
+type ImageDirectionCardDto = {
+  cardId: string;
+  index: number;
+  title: string;
+  summary: string;
+  dimensions: Record<string, string>;
+  tags: Record<string, string[]>;
+};
 
 const matrixTabItems = [
   { id: "core", label: "核心设定", description: "主体、场景、季节和身体语言" },
@@ -512,6 +521,17 @@ function countMatrixDetails(matrix: CreativeDetailMatrix) {
 
 export function PromptEditorPanel(props: WorkbenchViewProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const hasEditorDraft =
+    Boolean(props.promptArtifact) ||
+    Boolean(props.promptEditorPositive.trim()) ||
+    Boolean(props.promptEditorNegative.trim()) ||
+    props.promptEditorParametersText.trim() !== "{}";
+
+  useEffect(() => {
+    if (window.sessionStorage.getItem("rdgcsOpenPromptDrawer") !== "true") return;
+    window.sessionStorage.removeItem("rdgcsOpenPromptDrawer");
+    setDrawerOpen(true);
+  }, []);
 
   return (
     <section className="panel preview-panel">
@@ -524,20 +544,22 @@ export function PromptEditorPanel(props: WorkbenchViewProps) {
           </Button>
         }
       />
-      {props.promptArtifact ? (
+      {hasEditorDraft ? (
         <>
           <div className="prompt-summary">
             <div className="prompt-meta">
-              <span>v{props.promptArtifact.version}</span>
+              <span>{props.promptArtifact ? `v${props.promptArtifact.version}` : "编辑草稿"}</span>
               <span>
-                {props.promptArtifact.targetProvider ?? "provider"} / {props.promptArtifact.targetModel ?? "model"}
+                {props.promptArtifact?.targetProvider ?? "provider"} / {props.promptArtifact?.targetModel ?? "model"}
               </span>
             </div>
-            <p className="prompt-preview-text">{props.promptArtifact.positivePrompt ?? "当前 Prompt 暂无内容。"}</p>
+            <p className="prompt-preview-text">
+              {props.promptArtifact?.positivePrompt ?? props.promptEditorPositive ?? "当前 Prompt 暂无内容。"}
+            </p>
           </div>
 
           <div className="action-row">
-            <Button onClick={() => setDrawerOpen(true)} disabled={props.loading}>
+            <Button onClick={() => setDrawerOpen(true)}>
               编辑 Prompt
             </Button>
             <Button onClick={() => props.actions.generateImage("image_draft", "draft")} disabled={props.loading}>
@@ -547,6 +569,8 @@ export function PromptEditorPanel(props: WorkbenchViewProps) {
               生成高清图
             </Button>
           </div>
+
+          <DirectionCardsPanel {...props} />
 
           <Drawer
             open={drawerOpen}
@@ -569,17 +593,19 @@ export function PromptEditorPanel(props: WorkbenchViewProps) {
               </>
             }
           >
-            <CreativeLineagePanel
-              projectId={props.promptArtifact.projectId ?? props.project?.id}
-              focus={{
-                id: props.promptArtifact.id,
-                type: "prompt_artifact",
-                label: props.promptArtifact.title ?? `Prompt v${props.promptArtifact.version}`
-              }}
-              title="Prompt 来源链路"
-              emptyDescription="编译、生成、审稿或改稿后，会显示当前 Prompt 的来源和后续任务。"
-              className="panel-detail-section"
-            />
+            {props.promptArtifact ? (
+              <CreativeLineagePanel
+                projectId={props.promptArtifact.projectId ?? props.project?.id}
+                focus={{
+                  id: props.promptArtifact.id,
+                  type: "prompt_artifact",
+                  label: props.promptArtifact.title ?? `Prompt v${props.promptArtifact.version}`
+                }}
+                title="Prompt 来源链路"
+                emptyDescription="编译、生成、审稿或改稿后，会显示当前 Prompt 的来源和后续任务。"
+                className="panel-detail-section"
+              />
+            ) : null}
             <div className="drawer-prompt-editor">
               <label>
                 版本标题
@@ -628,4 +654,116 @@ export function PromptEditorPanel(props: WorkbenchViewProps) {
       )}
     </section>
   );
+}
+
+function DirectionCardsPanel(props: WorkbenchViewProps) {
+  const [rawInput, setRawInput] = useState("少妇的风情");
+  const [cards, setCards] = useState<ImageDirectionCardDto[]>([]);
+  const [status, setStatus] = useState("等待预览");
+  const [busy, setBusy] = useState(false);
+
+  async function previewCards() {
+    if (!props.project || !rawInput.trim()) return;
+    setBusy(true);
+    setStatus("正在拆分语义维度...");
+    try {
+      const response = await postJson<{ cards: ImageDirectionCardDto[] }>(
+        `/api/projects/${props.project.id}/images/direction-cards/preview`,
+        {
+          rawInput: rawInput.trim(),
+          count: 16,
+          targetProvider: props.draftImageRoute?.providerKey,
+          targetModel: props.draftImageRoute?.modelKey
+        }
+      );
+      setCards(response.cards);
+      setStatus(`已生成 ${response.cards.length} 个方向卡，可继续批量生成草图`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "方向卡预览失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function generateCards() {
+    if (!props.project || !rawInput.trim()) return;
+    setBusy(true);
+    setStatus("正在创建16宫格草图任务...");
+    try {
+      const response = await postJson<{
+        batch: { id: string; name: string; totalJobs: number; estimatedReadyAt?: string };
+        cards: ImageDirectionCardDto[];
+      }>(`/api/projects/${props.project.id}/images/direction-cards/generate`, {
+        rawInput: rawInput.trim(),
+        count: 16,
+        route: "image_draft",
+        mode: "draft",
+        size: "1024x1024",
+        quality: "low",
+        priority: 80,
+        maxAttempts: 1
+      });
+      setCards(response.cards);
+      setStatus(`已入队 ${response.batch.totalJobs} 张方向草图，稍后可在任务列表和草稿箱查看`);
+      await props.actions.refreshProjectHistory();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "方向卡草图入队失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="direction-card-panel">
+      <div className="direction-card-head">
+        <div>
+          <h3>16宫格方向卡</h3>
+          <p>把短需求拆成 16 组成人审美向的维度组合，每张草图都会绑定自己的标签和 Prompt。</p>
+        </div>
+        <span>{cards.length || 16} 方向</span>
+      </div>
+      <div className="direction-card-controls">
+        <input value={rawInput} onChange={(event) => setRawInput(event.target.value)} placeholder="输入短需求" />
+        <Button onClick={previewCards} disabled={props.loading || busy || !props.project || !rawInput.trim()}>
+          预览方向
+        </Button>
+        <Button variant="primary" onClick={generateCards} disabled={props.loading || busy || !props.project || !rawInput.trim()}>
+          生成16张草图
+        </Button>
+      </div>
+      <p className="status-line">{status}</p>
+      {cards.length > 0 ? (
+        <div className="direction-card-grid">
+          {cards.map((card) => (
+            <article className="direction-card" key={card.cardId}>
+              <strong>{card.title}</strong>
+              <p>{card.summary}</p>
+              <dl>
+                {Object.entries(card.dimensions).map(([key, value]) => (
+                  <div key={key}>
+                    <dt>{directionDimensionLabel(key)}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </article>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function directionDimensionLabel(key: string) {
+  const labels: Record<string, string> = {
+    age: "年龄",
+    bodyType: "体型",
+    hair: "发型",
+    expression: "表情",
+    posture: "姿态",
+    wardrobe: "衣着",
+    scene: "场景",
+    style: "风格"
+  };
+  return labels[key] ?? key;
 }

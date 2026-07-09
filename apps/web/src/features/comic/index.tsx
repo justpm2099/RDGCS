@@ -59,18 +59,24 @@ export function ComicBatchPanel(props: WorkbenchViewProps) {
     ]
   );
 
+  useEffect(() => {
+    if (window.sessionStorage.getItem("rdgcsOpenComicBatchModal") !== "true") return;
+    window.sessionStorage.removeItem("rdgcsOpenComicBatchModal");
+    setCreateOpen(true);
+  }, []);
+
   return (
     <section className="panel comic-workbench-panel">
       <PageHeader
         title="漫画套图"
         description="锁定角色设定，生成可编辑分镜，再按 panel 批量入队。"
         actions={
-          props.promptArtifact ? (
+          props.project ? (
             <>
               <Button onClick={props.actions.refreshProjectHistory} disabled={props.loading || !props.project}>
                 刷新 Batch
               </Button>
-              <Button variant="primary" onClick={() => setCreateOpen(true)} disabled={props.loading}>
+              <Button variant="primary" onClick={() => setCreateOpen(true)}>
                 创建漫画 Batch
               </Button>
             </>
@@ -139,11 +145,21 @@ export function ComicBatchPanel(props: WorkbenchViewProps) {
       ) : (
         <EmptyState
           title="需要先编译图片 Prompt"
-          description="漫画套图会基于当前图片 Prompt 派生每格 Prompt。"
-          actionLabel="前往图片生成"
-          onAction={() => props.setActiveView("image")}
+          description="漫画套图会基于当前图片 Prompt 派生每格 Prompt；也可以先打开创建面板复用角色设定。"
+          actionLabel="创建漫画 Batch"
+          onAction={() => setCreateOpen(true)}
         />
       )}
+      {!props.promptArtifact && createOpen ? (
+        <ComicBatchCreateModal
+          props={props}
+          onClose={() => setCreateOpen(false)}
+          onOpenQueueConfirm={() => {
+            setCreateOpen(false);
+            setQueueConfirmOpen(true);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

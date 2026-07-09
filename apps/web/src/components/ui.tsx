@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import type { ActiveView, AiCenterConfigDto, GenerationBatchDto, GenerationJobDto, ProjectDto, WorkbenchNotification } from "../types";
 import { navGroups } from "../types";
@@ -59,6 +59,12 @@ export function TopToolbar(props: {
   description: string;
   project: ProjectDto | null;
   status: string;
+  apiHealth?: {
+    status: "checking" | "connected" | "degraded" | "disconnected";
+    label: string;
+    lastCheckedAt: string | null;
+    onRetry: () => void;
+  };
 }) {
   return (
     <div className="toolbar-shell">
@@ -67,6 +73,16 @@ export function TopToolbar(props: {
         <span>{props.description}</span>
       </div>
       <div className="toolbar-context">
+        {props.apiHealth ? (
+          <button
+            className={`toolbar-health ${props.apiHealth.status}`}
+            type="button"
+            onClick={props.apiHealth.onRetry}
+            title={props.apiHealth.lastCheckedAt ? `上次检查：${props.apiHealth.lastCheckedAt}` : "检查 API 状态"}
+          >
+            {props.apiHealth.label}
+          </button>
+        ) : null}
         <span>{props.project?.title ?? "未创建项目"}</span>
         <small>{props.status}</small>
       </div>
@@ -295,7 +311,23 @@ export function ImageViewer(props: {
   actions?: ReactNode;
   metadata?: ReactNode;
 }) {
+  const [zoom, setZoom] = useState(1);
+
+  useEffect(() => {
+    if (props.open) {
+      setZoom(1);
+    }
+  }, [props.open, props.imageSrc]);
+
   if (!props.open) return null;
+
+  const zoomLabel = zoom === 1 ? "适应" : `${Math.round(zoom * 100)}%`;
+  const canZoomOut = zoom > 1;
+  const canZoomIn = zoom < 4;
+
+  function updateZoom(nextZoom: number) {
+    setZoom(Math.min(4, Math.max(1, Number(nextZoom.toFixed(2)))));
+  }
 
   return (
     <div className="image-viewer-backdrop" role="presentation">
@@ -308,6 +340,18 @@ export function ImageViewer(props: {
           </div>
           <div className="image-viewer-header-actions">
             {props.counter ? <strong>{props.counter}</strong> : null}
+            <div className="image-viewer-zoom-controls" aria-label="缩放控制">
+              <button type="button" onClick={() => updateZoom(zoom - 0.25)} disabled={!canZoomOut} aria-label="缩小">
+                -
+              </button>
+              <button type="button" onClick={() => updateZoom(1)} aria-label="适应窗口">
+                适应
+              </button>
+              <button type="button" onClick={() => updateZoom(zoom + 0.25)} disabled={!canZoomIn} aria-label="放大">
+                +
+              </button>
+              <span>{zoomLabel}</span>
+            </div>
             <button className="icon-button" type="button" onClick={props.onClose} aria-label="关闭大图">
               x
             </button>
@@ -318,8 +362,18 @@ export function ImageViewer(props: {
           <Button onClick={props.onPrevious} disabled={!props.onPrevious}>
             上一项
           </Button>
-          <div className="image-viewer-image-wrap">
-            <img src={props.imageSrc} alt={props.imageAlt} />
+          <div className={`image-viewer-image-wrap ${zoom === 1 ? "fit" : "zoomed"}`}>
+            <img
+              src={props.imageSrc}
+              alt={props.imageAlt}
+              style={
+                zoom === 1
+                  ? undefined
+                  : {
+                      width: `${zoom * 100}%`
+                    }
+              }
+            />
           </div>
           <Button onClick={props.onNext} disabled={!props.onNext}>
             下一项

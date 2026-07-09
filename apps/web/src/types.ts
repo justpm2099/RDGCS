@@ -1,5 +1,11 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { CreativeDetailMatrix, CreativeProfile, IntentAnalysis } from "@rdgcs/core";
+import type {
+  CreativeBackground,
+  CreativeDetailMatrix,
+  CreativeProfile,
+  CreativeVisualRole,
+  IntentAnalysis
+} from "@rdgcs/core";
 
 export type ProjectDto = {
   id: string;
@@ -280,6 +286,8 @@ export type GenerationJobDto = {
   costEstimate: number | null;
   scheduledAt?: string | null;
   estimatedReadyAt: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
   errorCode?: string | null;
   errorMessage: string | null;
   latencyMs: number | null;
@@ -373,6 +381,11 @@ export type QueueSummaryDto = {
   retryableJobs: number;
   failureRate: number;
   averageLatencyMs: number | null;
+  imageAverageLatencyMs: number | null;
+  imageP95LatencyMs: number | null;
+  imageLatencySampleCount: number;
+  recommendedImagePollIntervalMs: number;
+  recommendedImageSpacingMs: number;
   averageAttempts: number;
   costEstimate: number;
   nextScheduledAt: string | null;
@@ -695,6 +708,8 @@ export type WorkflowStartInput = {
   contentType?: ProjectDto["type"];
   creationMode?: ProjectCreationMode;
   creativeProfile?: CreativeProfile;
+  creativeBackground?: CreativeBackground;
+  creativeVisualRole?: CreativeVisualRole;
 };
 
 export type WorkbenchViewProps = {
@@ -817,7 +832,7 @@ export const navGroups: NavGroup[] = [
       { id: "characters", label: "角色库", description: "角色设定复用" },
       { id: "content", label: "素材库", description: "场景、服装、镜头等" },
       { id: "templates", label: "模板库", description: "标签和提示词模板" },
-      { id: "aiCenter", label: "AI Center", description: "模型路由和状态" }
+      { id: "aiCenter", label: "AI Center", description: "模型配置和状态" }
     ]
   }
 ];

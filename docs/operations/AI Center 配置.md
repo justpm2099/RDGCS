@@ -21,6 +21,17 @@ GPT Image 2 当前配置文档给出的尺寸为 `1024x1024`。因此 MVP 的草
 - 默认质量 `low`。
 - 生成成功后作为意向图资产入库，后续再用 `image` 路由生成正式图。
 
+## 生图内容边界
+
+RDGCS 图片生成遵循 `docs/product/生图规则.md`：
+
+- 产品硬边界：禁止生殖器明确暴露；禁止幼龄化、未成年人或疑似未成年人参与任何性化表达。
+- 硬边界之外，不额外设置比当前生图平台/provider 更严格的默认创作边界。
+- “性感”“暴露”“风尘感”“情色气质”等词不自动等同于色情或违规，应回到创作背景、人物年龄、主体性、镜头尺度和 provider 返回中判断。
+- provider 拒绝、超时或内容策略错误应记录到任务和反馈链路，作为 prompt 调整依据，不自动等同于作品主题不成立。
+- provider 明确内容策略拒绝或系统拦截时，任务应暂停为失败状态，不自动重试，不自动改写为偏离 brief 的安全替代图；必须等待用户确认新的表达方向。
+- 如果项目配置了 `metadata.creativeConsistencyGate`，图片任务入队前会先检查 prompt 是否仍满足核心主题、年龄/身份、审美定义、视觉角色和交付类型；不通过时返回 `creative_consistency_gate_failed`，不会创建生成任务。
+
 ## 本地密钥与分离配置
 
 助理/意图分析默认读取：
@@ -44,7 +55,11 @@ AI_CENTER_DEFAULT_PROVIDER=openai
 AI_CENTER_ASSISTANT_PROVIDER=openai
 AI_CENTER_INTENT_PROVIDER=openai
 AI_CENTER_INTENT_MODEL=
+AI_CENTER_INTENT_FALLBACK_PROVIDERS=gpt-image-2
+AI_CENTER_INTENT_FALLBACK_MODEL=
 AI_CENTER_IMAGE_PROVIDER=gpt-image-2
+AI_CENTER_IMAGE_TEXT_ENABLED=true
+AI_CENTER_IMAGE_TEXT_MODEL=
 AI_CENTER_VIDEO_PROVIDER=seedance
 AI_CENTER_VIDEO_MODEL=seedance-video
 IMAGE_GENERATION_PROVIDER=gpt-image-2
@@ -57,6 +72,7 @@ AI_INTENT_FALLBACK_ON_TIMEOUT=true
 AI_INTENT_FALLBACK_TO_MOCK=false
 GPT_IMAGE_2_BASE_URL=https://apexapi.roixw.com
 GPT_IMAGE_2_MODEL=gpt-image-2
+GPT_IMAGE_2_TEXT_MODEL=
 GPT_IMAGE_2_SIZE=1024x1024
 GPT_IMAGE_2_QUALITY=high
 GPT_IMAGE_2_TIMEOUT_SECONDS=180
@@ -94,8 +110,22 @@ IMAGE_COST_HIGH=0.08
 - `AI_CENTER_INTENT_MODEL`：intent route model；未设置时跟随 assistant model。
 - `AI_INTENT_TIMEOUT_SECONDS`：intent 解析超时，默认 `25` 秒。
 - `AI_INTENT_CACHE_TTL_SECONDS`：相同 raw input/content type/provider/model 的内存缓存时间，默认 `3600` 秒。
+- `AI_CENTER_INTENT_FALLBACK_PROVIDERS`：intent 主 provider 失败时依次尝试的兼容 provider，逗号分隔；默认会在图片 provider 声明 text 能力时尝试图片 provider。
+- `AI_CENTER_INTENT_FALLBACK_MODEL`：intent fallback provider 使用的文本模型；未设置时跟随 `AI_CENTER_INTENT_MODEL` 或 assistant 模型。
 - `AI_INTENT_FALLBACK_ON_TIMEOUT`：超时时是否降级到本地 mock analysis，默认开启；设为 `false` 可关闭。
 - `AI_INTENT_FALLBACK_TO_MOCK`：任意 intent provider/worker 错误都降级到 mock，默认关闭，适合离线演示。
+- `AI_CENTER_IMAGE_TEXT_ENABLED`：图片 provider 是否同时作为 OpenAI-compatible 文本 provider 使用，默认开启；设为 `false` 可关闭。
+- `AI_CENTER_IMAGE_TEXT_MODEL` / `GPT_IMAGE_2_TEXT_MODEL`：图片 provider 兼容文本调用时使用的模型。
+
+AI Center 支持文本路由健康检测：
+
+```bash
+curl -X POST http://127.0.0.1:21187/api/ai-center/health-check \
+  -H 'Content-Type: application/json' \
+  -d '{"routeKeys":["intent","assistant"],"live":true}'
+```
+
+`live=true` 会对文本路由发起一次极小的真实 completion 请求；图片/视频路由只检查配置，不会为了检测而生成媒体资产。
 
 前端创建项目时会先调用 `/api/intent/analyze`，随后把同一个 `analysis` 提交到 `/api/projects/:projectId/intent-sessions`，避免二次模型调用。若服务端收到不带 `analysis` 的 intent session 请求，会继续使用同一套缓存和降级策略。
 

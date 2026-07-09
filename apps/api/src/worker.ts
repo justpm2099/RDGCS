@@ -8,6 +8,7 @@ const workerId = process.env.GENERATION_WORKER_ID || `rdgcs-worker-${process.pid
 const concurrency = Number(process.env.GENERATION_WORKER_CONCURRENCY || 1);
 const pollIntervalMs = Number(process.env.GENERATION_WORKER_POLL_INTERVAL_MS || 2500);
 const lockSeconds = Number(process.env.GENERATION_WORKER_LOCK_SECONDS || 600);
+const imageCooldownSeconds = Number(process.env.GENERATION_WORKER_IMAGE_COOLDOWN_SECONDS ?? 180);
 const once = process.argv.includes("--once") || process.env.GENERATION_WORKER_ONCE === "true";
 let stopping = false;
 
@@ -19,6 +20,7 @@ console.log(
 logWorkerEvent("worker_started", {
   concurrency,
   lockSeconds,
+  imageCooldownSeconds,
   pollIntervalMs,
   once
 });
@@ -47,6 +49,12 @@ try {
     }
 
     await Promise.allSettled(jobs.map(processJob));
+    if (!once && imageCooldownSeconds > 0 && jobs.some((job) => job.modality === "image")) {
+      logWorkerEvent("image_cooldown_started", {
+        seconds: imageCooldownSeconds
+      });
+      await sleep(imageCooldownSeconds * 1000);
+    }
   } while (!stopping);
 } finally {
   await closePool();

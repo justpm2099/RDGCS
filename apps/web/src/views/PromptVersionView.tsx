@@ -1,12 +1,10 @@
-import { PromptEditorPanel } from "../features/image";
 import { PromptHistoryPanel } from "../features/prompts";
 import { downloadPromptArtifactExport } from "../features/prompts/exportPrompt";
 import type { WorkbenchViewProps } from "../types";
 
 export function PromptVersionView(props: WorkbenchViewProps) {
   return (
-    <div className="workspace-grid">
-      <PromptEditorPanel {...props} />
+    <div className="view-stack">
       <PromptHistoryPanel
         loading={props.loading}
         projectId={props.project?.id ?? null}
@@ -27,7 +25,10 @@ export function PromptVersionView(props: WorkbenchViewProps) {
         onComparePromptVersion={props.actions.comparePromptVersion}
         onRollbackPromptVersion={props.actions.rollbackPromptVersion}
         onAdoptPromptComparisonField={props.actions.adoptPromptComparisonField}
-        onOpenImageEditor={() => props.setActiveView("image")}
+        onOpenImageEditor={() => {
+          window.sessionStorage.setItem("rdgcsOpenPromptDrawer", "true");
+          props.setActiveView("image");
+        }}
       />
     </div>
   );

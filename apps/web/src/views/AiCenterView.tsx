@@ -10,7 +10,7 @@ export function AiCenterView(props: WorkbenchViewProps) {
     return (
       <div className="view-stack">
         <section className="panel">
-          <PageHeader title="AI Center" description="模型路由、provider、密钥状态和成本估算配置。" />
+          <PageHeader title="AI Center" description="正在读取 provider、密钥状态和成本估算配置。" />
           <EmptyState title="AI Center 配置未加载" description="刷新工作台后会重新读取运行时配置。" />
         </section>
       </div>

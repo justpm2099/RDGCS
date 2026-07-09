@@ -33,9 +33,16 @@ export function buildQueueMetrics(summary: QueueSummaryDto): QueueMetricView[] {
       detail: summary.failureGroups.length > 0 ? `${summary.failureGroups.length} 类原因` : "暂无失败"
     },
     {
-      label: "平均耗时",
-      value: formatLatency(summary.averageLatencyMs),
-      detail: `平均尝试 ${summary.averageAttempts}`
+      label: "真实图片耗时",
+      value: formatLatency(summary.imageAverageLatencyMs ?? summary.averageLatencyMs),
+      detail: summary.imageLatencySampleCount > 0
+        ? `P95 ${formatLatency(summary.imageP95LatencyMs)} · ${summary.imageLatencySampleCount} 样本`
+        : `平均尝试 ${summary.averageAttempts}`
+    },
+    {
+      label: "查询/间隔建议",
+      value: formatLatency(summary.recommendedImagePollIntervalMs),
+      detail: `单图间隔 ${formatLatency(summary.recommendedImageSpacingMs)}`
     },
     {
       label: "成本估算",

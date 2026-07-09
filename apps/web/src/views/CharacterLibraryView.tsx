@@ -362,6 +362,11 @@ export function CharacterLibraryView(props: WorkbenchViewProps) {
     setStatus(`已套用预设：${preset.title}`);
   }
 
+  function openComicBatchFromCharacterLibrary() {
+    window.sessionStorage.setItem("rdgcsOpenComicBatchModal", "true");
+    props.setActiveView("comic");
+  }
+
   return (
     <div className="view-stack">
       <section className="panel">
@@ -375,6 +380,9 @@ export function CharacterLibraryView(props: WorkbenchViewProps) {
               </Button>
               <Button variant="primary" onClick={openCreate} disabled={!props.project}>
                 新建角色
+              </Button>
+              <Button onClick={openComicBatchFromCharacterLibrary} disabled={!props.project}>
+                创建漫画 Batch
               </Button>
             </>
           }
@@ -509,7 +517,7 @@ export function CharacterLibraryView(props: WorkbenchViewProps) {
         footer={
           selected ? (
             <>
-              <Button onClick={() => props.setActiveView("comic")}>前往漫画套图</Button>
+              <Button onClick={openComicBatchFromCharacterLibrary}>前往漫画套图</Button>
               <Button onClick={() => openEdit(selected)} disabled={selected.status !== "active"}>
                 编辑角色
               </Button>

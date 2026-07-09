@@ -6,6 +6,7 @@
 
 - `product/RDGCS MVP PRD.md`：当前 MVP 产品需求。
 - `product/产品需求文档 PRD.md`：早期完整产品概念文档。
+- `product/生图规则.md`：图片生成内容边界、平台边界和 Prompt 编译规则。
 
 ## Tasks
 

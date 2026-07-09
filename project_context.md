@@ -1,6 +1,6 @@
 # RDGCS Project Context
 
-更新时间：2026-07-08
+更新时间：2026-07-09
 
 用途：这是 RDGCS 的主项目记忆与开发进度交接文件。后续每次继续开发前，优先读取本文件，再读取 `README.md`、`docs/README.md`、`docs/tasks/待开发任务列表.md` 和当前打开任务相关代码。
 
@@ -20,7 +20,7 @@ RDGCS 要解决的是：把普通用户的自然语言需求，转成可交互�
 -> 历史版本复用与二次修改
 ```
 
-当前优先级：图片/漫画主闭环已进入稳定产品化；P2 视频、短剧、导出和反馈闭环已收口，P3 Docker Compose、VPS 部署文档、Cloudflare 兼容迁移文档、日志观测和 Workflow run/step 审计已完成。当前确认单用户模式，P3-005 用户与权限暂停；CONTENT-001 至 CONTENT-005 已完成，CONTENT-006 来源/license/风险过滤在研究学习阶段暂停。QUALITY 创作定位与细节矩阵阶段已完成 QUALITY-001 至 QUALITY-007：项目创建已支持作品用途/受众/平台/细腻等级，图片工作区已支持创作细节矩阵编辑与保存，图片 Prompt Compiler 已接入 Profile + Matrix，并完成“四季人生”用途对比验证。创建项目体验已修复：手动创建跳过慢速 AI intent，提交后关闭 Wizard 并在顶部显示后台计时与完成/失败通知。左侧导航已移除“当前项目”卡片，按起点、创作流程、生产管理、资源与配置分组；当前项目上下文只保留在顶部栏。Markdown 文档已归类到 `docs/product`、`docs/tasks`、`docs/ui`、`docs/architecture`、`docs/deployment`、`docs/operations`、`docs/validation`、`docs/research`。已新增 `docs/tasks/Creative OS 优化任务拆解.md`，并完成 Creative Graph MVP、Evaluation Agent MVP 和 Improve Plan MVP 第一段：`creative_graph_edges`、`evaluation_reports`、`improvement_plans`、graph projection API、mock evaluator、评价 API、资产 Drawer “AI 审稿”面板，以及审稿建议转 Prompt/Matrix 改稿方案、确认应用并用新 Prompt 重新入队生成。Dashboard 已新增“创作脉络”摘要和项目级 Creative Timeline，资产/Prompt/任务 Drawer 已通过共享 `CreativeLineagePanel` 展示当前节点上下游关系与相邻延展。下一步建议继续增强 graph 节点详情跳转，或推进 COS-M2 Version Intelligence 的版本关系写入规范。
+当前优先级：图片/漫画主闭环已进入稳定产品化；P2 视频、短剧、导出和反馈闭环已收口，P3 Docker Compose、VPS 部署文档、Cloudflare 兼容迁移文档、日志观测和 Workflow run/step 审计已完成。当前确认单用户模式，P3-005 用户与权限暂停；CONTENT-001 至 CONTENT-005 已完成，CONTENT-006 来源/license/风险过滤在研究学习阶段暂停。QUALITY 创作定位与细节矩阵阶段已完成 QUALITY-001 至 QUALITY-007：项目创建已支持作品用途/受众/平台/细腻等级，图片工作区已支持创作细节矩阵编辑与保存，图片 Prompt Compiler 已接入 Profile + Matrix，并完成“四季人生”用途对比验证。创建项目体验已修复：手动创建跳过慢速 AI intent，提交后关闭 Wizard 并在顶部显示后台计时与完成/失败通知。左侧导航已移除“当前项目”卡片，按起点、创作流程、生产管理、资源与配置分组；当前项目上下文只保留在顶部栏。Markdown 文档已归类到 `docs/product`、`docs/tasks`、`docs/ui`、`docs/architecture`、`docs/deployment`、`docs/operations`、`docs/validation`、`docs/research`。已新增 `docs/tasks/Creative OS 优化任务拆解.md`，并完成 Creative Graph MVP、Evaluation Agent MVP 和 Improve Plan MVP 第一段：`creative_graph_edges`、`evaluation_reports`、`improvement_plans`、graph projection API、mock evaluator、评价 API、资产 Drawer “AI 审稿”面板，以及审稿建议转 Prompt/Matrix 改稿方案、确认应用并用新 Prompt 重新入队生成。Dashboard 已新增“创作脉络”摘要和项目级 Creative Timeline，资产/Prompt/任务 Drawer 已通过共享 `CreativeLineagePanel` 展示当前节点上下游关系与相邻延展。2026-07-09 已复测备用 `gpt-image-2` 图片 API：直接最小生图请求成功，AI Center 当前将 `image` / `image_draft` 配置为主图片路由。生图规则已明确为 `image_generation_boundary_v1`：硬边界为禁止生殖器明确暴露、禁止幼龄化/未成年人性化，除此之外以当前生图平台/provider 限制为边界，不额外叠加审美审查；若 provider 明确内容策略拒绝，应暂停当前方向并等待用户确认，不自动重试或改写为偏离 brief 的安全替代图。已新增创作一致性闸门 `creativeConsistencyGate`：项目可声明核心主题、必须保留概念、禁止漂移词和最低一致性分数，图片任务入队前会检查 prompt 是否仍满足主题、年龄、审美定义、视觉角色和交付类型，不通过则返回 `creative_consistency_gate_failed` 并不创建生成任务。下一步建议继续增强 graph 节点详情跳转，或推进 COS-M2 Version Intelligence 的版本关系写入规范。
 
 ## 2. 当前技术栈
 
@@ -115,7 +115,9 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 - 图片 route：
   - `image`: `gpt-image-2`, high quality
   - `image_draft`: `gpt-image-2`, low quality
-- 已验证真实 `gpt-image-2` 小样生成成功。
+- `image` / `image_draft` 当前均以 `gpt-image-2` 作为主图片生成 provider/model；AI Center 公开配置显示图片 provider key 已配置，base URL 已规范为 `/v1`。
+- 2026-07-09 已验证备用 image API 直接最小生图请求可用：`/images/generations` 返回 base64 PNG，样图保存到 `storage/real-image-samples/api-key-image-2-direct/`。
+- 端到端 `pnpm smoke:real-image` 曾在草图 job 上因 180 秒 provider timeout 失败；同一备用 API 直接请求约 56 秒成功。当前图片超时配置建议保持不低于 420 秒，再复跑完整草图 -> 确认 -> 高清图 smoke。
 
 ### 4.5 图片工作流
 
@@ -951,6 +953,12 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 
 历史真实生图验证：
 
+- 2026-07-09 备用 image API 复测：
+  - AI Center 配置确认：`image` 和 `image_draft` 均指向 `gpt-image-2/gpt-image-2`，图片 provider key 状态为 configured，base URL 为 OpenAI-compatible `/v1`。
+  - `REAL_IMAGE_SAMPLE=true pnpm smoke:real-image` 启动完整草图 -> 确认 -> 高清图链路，但草图 job 在 180 秒 provider timeout 处失败，未产出完整端到端资产。
+  - 使用同一备用 image key 文件直接调用 `/images/generations` 最小请求成功，耗时约 56 秒，返回 base64 PNG。
+  - 成功样图保存到 `storage/real-image-samples/api-key-image-2-direct/sample-20260709052416.png`，文件为 PNG，约 772 KB，尺寸 `1254 x 1254`。
+  - 结论：备用 image API 可用，可作为主要图片生成 API；完整队列 smoke 后续应在 `GPT_IMAGE_2_TIMEOUT_SECONDS=420` 或更高配置下重跑。
 - `gpt-image-2` 小样生成成功。
 - 前端真实 UI 回归曾完成：草图生成、确认草图、高清 Prompt 派生、高清图生成、资产操作、Prompt 对比/回滚。
 

@@ -121,8 +121,8 @@ RDGCS 统一使用以下本地开发端口：
 
 | 服务 | 端口 | 绑定地址 | 说明 |
 |---|---:|---|---|
-| Web | `21173` | `127.0.0.1` | React/Vite 工作台 |
-| API | `21187` | `127.0.0.1` 默认入口 | Hono API |
+| Web | `21173` | `127.0.0.1` 默认，LAN 模式 `0.0.0.0` | React/Vite 工作台 |
+| API | `21187` | `127.0.0.1` 默认，LAN 模式 `0.0.0.0` | Hono API |
 | Python Agent Worker | `21110` | `127.0.0.1` | FastAPI worker |
 | PostgreSQL container | `21432` | `127.0.0.1` | RDGCS 开发数据库 |
 | MinIO API | `21900` | `127.0.0.1` | S3-compatible 本地对象存储 |
@@ -132,7 +132,10 @@ RDGCS 统一使用以下本地开发端口：
 
 ```text
 WEB_PORT=21173
+WEB_HOST=127.0.0.1
 API_PORT=21187
+API_HOST=127.0.0.1
+LAN_ACCESS=false
 AGENT_PORT=21110
 AGENT_WORKER_URL=http://localhost:21110
 DATABASE_URL=postgres://rdgcs:rdgcs@localhost:21432/rdgcs
@@ -218,6 +221,16 @@ API_PORT=21187 pnpm dev:api
 ```bash
 WEB_PORT=21173 pnpm dev:web
 ```
+
+### 8.2.1 局域网访问
+
+同一局域网内临时验收可使用：
+
+```bash
+pnpm dev:lan
+```
+
+该命令会让 Web/API 监听 `0.0.0.0`，局域网设备访问 `http://<本机局域网IP>:21173`。默认 `pnpm dev:local` 仍只监听本机回环地址。
 
 ### 8.3 Python Agent Worker
 

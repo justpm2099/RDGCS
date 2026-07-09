@@ -53,7 +53,14 @@ export async function createWorkflowProject(input: WorkflowStartInput, currentRa
     const projectType = input.contentType ?? "image";
     const analysis = buildManualIntentAnalysis(normalizedRawInput, projectType);
     const project = await createProjectRecord(input, currentRawInput, projectType);
-    const sessionResponse = await createPreAnalyzedIntentSession(project.id, normalizedRawInput, projectType, analysis);
+    const sessionResponse = await createPreAnalyzedIntentSession(
+      project.id,
+      normalizedRawInput,
+      projectType,
+      analysis,
+      input.creativeBackground,
+      input.creativeVisualRole
+    );
 
     return {
       normalizedRawInput,
@@ -63,16 +70,25 @@ export async function createWorkflowProject(input: WorkflowStartInput, currentRa
     } satisfies WorkflowProjectSession;
   }
 
-  const firstAnalysis = await postJson<IntentAnalysis>("/api/intent/analyze", {
-    rawInput: normalizedRawInput,
-    contentType: input.contentType
-  });
+  const firstAnalysis = await analyzeIntentWithClientFallback(
+    normalizedRawInput,
+    input.contentType,
+    input.creativeBackground,
+    input.creativeVisualRole
+  );
   const projectType = input.contentType ?? firstAnalysis.content_type;
   const project = await createProjectRecord(input, currentRawInput, projectType);
-  const sessionResponse = await createPreAnalyzedIntentSession(project.id, normalizedRawInput, projectType, {
-    ...firstAnalysis,
-    content_type: projectType
-  });
+  const sessionResponse = await createPreAnalyzedIntentSession(
+    project.id,
+    normalizedRawInput,
+    projectType,
+    {
+      ...firstAnalysis,
+      content_type: projectType
+    },
+    input.creativeBackground,
+    input.creativeVisualRole
+  );
 
   return {
     normalizedRawInput,
@@ -80,6 +96,28 @@ export async function createWorkflowProject(input: WorkflowStartInput, currentRa
     intentSession: sessionResponse.intentSession,
     analysis: sessionResponse.analysis
   } satisfies WorkflowProjectSession;
+}
+
+async function analyzeIntentWithClientFallback(
+  rawInput: string,
+  contentType?: ProjectDto["type"],
+  creativeBackground?: WorkflowStartInput["creativeBackground"],
+  creativeVisualRole?: WorkflowStartInput["creativeVisualRole"]
+) {
+  try {
+    return await postJson<IntentAnalysis>(
+      "/api/intent/analyze",
+      {
+        rawInput,
+        contentType,
+        creativeBackground,
+        creativeVisualRole
+      },
+      { timeoutMs: 20000 }
+    );
+  } catch {
+    return buildManualIntentAnalysis(rawInput, contentType ?? "image");
+  }
 }
 
 async function createProjectRecord(
@@ -94,7 +132,9 @@ async function createProjectRecord(
     metadata: {
       source: "rdgcs-workbench",
       creationMode: input.creationMode ?? "ai",
-      creativeProfile: input.creativeProfile
+      creativeProfile: input.creativeProfile,
+      creativeBackground: input.creativeBackground,
+      creativeVisualRole: input.creativeVisualRole
     }
   });
 }
@@ -103,7 +143,9 @@ function createPreAnalyzedIntentSession(
   projectId: string,
   normalizedRawInput: string,
   projectType: ProjectDto["type"],
-  analysis: IntentAnalysis
+  analysis: IntentAnalysis,
+  creativeBackground?: WorkflowStartInput["creativeBackground"],
+  creativeVisualRole?: WorkflowStartInput["creativeVisualRole"]
 ) {
   return postJson<{
     intentSession: IntentSessionDto;
@@ -111,6 +153,8 @@ function createPreAnalyzedIntentSession(
   }>(`/api/projects/${projectId}/intent-sessions`, {
     rawInput: normalizedRawInput,
     contentType: projectType,
+    creativeBackground,
+    creativeVisualRole,
     analysis
   });
 }

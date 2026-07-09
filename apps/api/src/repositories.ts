@@ -4610,6 +4610,11 @@ export interface QueueSummaryDto {
   retryableJobs: number;
   failureRate: number;
   averageLatencyMs: number | null;
+  imageAverageLatencyMs: number | null;
+  imageP95LatencyMs: number | null;
+  imageLatencySampleCount: number;
+  recommendedImagePollIntervalMs: number;
+  recommendedImageSpacingMs: number;
   averageAttempts: number;
   costEstimate: number;
   nextScheduledAt: string | null;
@@ -5218,6 +5223,9 @@ interface QueueSummaryRow extends pg.QueryResultRow {
   retryable_jobs: number;
   cost_estimate: string | null;
   average_latency_ms: string | null;
+  image_average_latency_ms: string | null;
+  image_p95_latency_ms: string | null;
+  image_latency_sample_count: number;
   average_attempts: string | null;
   next_scheduled_at: Date | null;
   last_activity_at: Date | null;
@@ -5306,6 +5314,29 @@ export async function getProjectQueueSummary(projectId: string): Promise<QueueSu
           count(*) filter (where status in ('failed', 'cancelled'))::integer as retryable_jobs,
           coalesce(sum(cost_estimate), 0)::text as cost_estimate,
           (avg(latency_ms) filter (where latency_ms is not null))::text as average_latency_ms,
+          (
+            avg(latency_ms) filter (
+              where status = 'completed'
+                and modality = 'image'
+                and latency_ms is not null
+                and coalesce(response_payload->>'mock', 'false') <> 'true'
+            )
+          )::text as image_average_latency_ms,
+          (
+            percentile_cont(0.95) within group (order by latency_ms)
+            filter (
+              where status = 'completed'
+                and modality = 'image'
+                and latency_ms is not null
+                and coalesce(response_payload->>'mock', 'false') <> 'true'
+            )
+          )::text as image_p95_latency_ms,
+          count(*) filter (
+            where status = 'completed'
+              and modality = 'image'
+              and latency_ms is not null
+              and coalesce(response_payload->>'mock', 'false') <> 'true'
+          )::integer as image_latency_sample_count,
           avg(attempt_count)::text as average_attempts,
           min(scheduled_at) filter (where status = 'pending') as next_scheduled_at,
           max(updated_at) as last_activity_at
@@ -5357,6 +5388,9 @@ export async function getProjectQueueSummary(projectId: string): Promise<QueueSu
   const totalJobs = summary?.total_jobs ?? 0;
   const failedJobs = summary?.failed_jobs ?? 0;
   const cancelledJobs = summary?.cancelled_jobs ?? 0;
+  const imageAverageLatencyMs = summary?.image_average_latency_ms ? Math.round(Number(summary.image_average_latency_ms)) : null;
+  const imageP95LatencyMs = summary?.image_p95_latency_ms ? Math.round(Number(summary.image_p95_latency_ms)) : null;
+  const imageLatencySampleCount = summary?.image_latency_sample_count ?? 0;
   return {
     projectId,
     totalJobs,
@@ -5369,6 +5403,11 @@ export async function getProjectQueueSummary(projectId: string): Promise<QueueSu
     retryableJobs: summary?.retryable_jobs ?? 0,
     failureRate: totalJobs > 0 ? Number(((failedJobs + cancelledJobs) / totalJobs).toFixed(4)) : 0,
     averageLatencyMs: summary?.average_latency_ms ? Math.round(Number(summary.average_latency_ms)) : null,
+    imageAverageLatencyMs,
+    imageP95LatencyMs,
+    imageLatencySampleCount,
+    recommendedImagePollIntervalMs: recommendImagePollIntervalMs(imageAverageLatencyMs),
+    recommendedImageSpacingMs: recommendImageSpacingMs(imageAverageLatencyMs, imageP95LatencyMs),
     averageAttempts: summary?.average_attempts ? Number(Number(summary.average_attempts).toFixed(2)) : 0,
     costEstimate: summary?.cost_estimate ? Number(summary.cost_estimate) : 0,
     nextScheduledAt: summary?.next_scheduled_at?.toISOString() ?? null,
@@ -5384,6 +5423,25 @@ export async function getProjectQueueSummary(projectId: string): Promise<QueueSu
       latestAt: row.latest_at?.toISOString() ?? null
     }))
   };
+}
+
+function recommendImagePollIntervalMs(averageLatencyMs: number | null) {
+  if (!averageLatencyMs || !Number.isFinite(averageLatencyMs)) return 60_000;
+  return clampNumber(roundUpToStep(averageLatencyMs, 30_000), 60_000, 300_000);
+}
+
+function recommendImageSpacingMs(averageLatencyMs: number | null, p95LatencyMs: number | null) {
+  const baseline = Math.max(averageLatencyMs ?? 0, p95LatencyMs ? p95LatencyMs * 0.75 : 0);
+  if (!baseline || !Number.isFinite(baseline)) return 180_000;
+  return clampNumber(roundUpToStep(baseline, 30_000), 180_000, 600_000);
+}
+
+function roundUpToStep(value: number, step: number) {
+  return Math.ceil(value / step) * step;
+}
+
+function clampNumber(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
 }
 
 export async function getObservabilitySummary(): Promise<ObservabilitySummaryDto> {

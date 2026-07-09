@@ -58,6 +58,7 @@ interface ImageSecretsFileConfig {
   baseUrl?: string;
   model?: string;
   draftModel?: string;
+  textModel?: string;
   size?: string;
   quality?: string;
   timeoutSeconds?: string;
@@ -104,6 +105,14 @@ export function getAiCenterRuntimeConfig(): AiCenterRuntimeConfig {
   const imageProviderKey = normalizeProviderKey(
     process.env.IMAGE_GENERATION_PROVIDER || imageFileConfig.providerKey || "gpt-image-2"
   );
+  const imageProviderTextEnabled = process.env.AI_CENTER_IMAGE_TEXT_ENABLED !== "false";
+  const imageProviderTextModel =
+    process.env.AI_CENTER_IMAGE_TEXT_MODEL ||
+    process.env.GPT_IMAGE_2_TEXT_MODEL ||
+    imageFileConfig.textModel ||
+    process.env.AI_CENTER_INTENT_FALLBACK_MODEL ||
+    process.env.AI_CENTER_INTENT_MODEL ||
+    openAiModel;
 
   const providers: Record<string, AiProviderRuntimeConfig> = {
     [openAiProviderKey]: {
@@ -129,10 +138,11 @@ export function getAiCenterRuntimeConfig(): AiCenterRuntimeConfig {
       wireApi: "openai-compatible",
       apiKey: process.env.GPT_IMAGE_2_API_KEY || imageFileConfig.apiKey,
       apiKeyConfigured: Boolean(process.env.GPT_IMAGE_2_API_KEY || imageFileConfig.apiKey),
-      capabilities: { image: true },
+      capabilities: { image: true, text: imageProviderTextEnabled },
       metadata: {
         secretsFile: imageSecretsFile,
         timeoutSeconds: Number(process.env.GPT_IMAGE_2_TIMEOUT_SECONDS || imageFileConfig.timeoutSeconds || 180),
+        textModel: imageProviderTextModel,
         separateFromAssistantProvider: true
       }
     },
@@ -164,6 +174,10 @@ export function getAiCenterRuntimeConfig(): AiCenterRuntimeConfig {
   const imageProvider = normalizeProviderKey(process.env.AI_CENTER_IMAGE_PROVIDER || imageProviderKey);
   const videoProvider = normalizeProviderKey(process.env.AI_CENTER_VIDEO_PROVIDER || "seedance");
   const intentModel = process.env.AI_CENTER_INTENT_MODEL || openAiModel;
+  const intentFallbackProviders = readListEnv(
+    "AI_CENTER_INTENT_FALLBACK_PROVIDERS",
+    imageProviderTextEnabled && imageProviderKey !== intentProvider ? [imageProviderKey] : []
+  );
 
   return {
     secretsFile,
@@ -187,9 +201,11 @@ export function getAiCenterRuntimeConfig(): AiCenterRuntimeConfig {
         defaultParameters: {
           reasoningEffort: process.env.OPENAI_REASONING_EFFORT || openAiFileConfig.reasoningEffort,
           timeoutSeconds: readNumberEnv("AI_INTENT_TIMEOUT_SECONDS", 25),
+          fallbackTimeoutSeconds: readNumberEnv("AI_INTENT_FALLBACK_TIMEOUT_SECONDS", 90),
           cacheTtlSeconds: readNumberEnv("AI_INTENT_CACHE_TTL_SECONDS", 3600),
           fallbackToMock: process.env.AI_INTENT_FALLBACK_TO_MOCK === "true",
-          fallbackOnTimeout: process.env.AI_INTENT_FALLBACK_ON_TIMEOUT !== "false"
+          fallbackOnTimeout: process.env.AI_INTENT_FALLBACK_ON_TIMEOUT !== "false",
+          fallbackProviders: intentFallbackProviders
         }
       },
       review: {
@@ -336,6 +352,7 @@ function readImageSecretsFile(filePath: string): ImageSecretsFileConfig {
     baseUrl: extractQuotedValue(source, "GPT_IMAGE_2_BASE_URL"),
     model: extractQuotedValue(source, "GPT_IMAGE_2_MODEL"),
     draftModel: extractQuotedValue(source, "GPT_IMAGE_2_DRAFT_MODEL"),
+    textModel: extractQuotedValue(source, "GPT_IMAGE_2_TEXT_MODEL"),
     size: extractQuotedValue(source, "GPT_IMAGE_2_SIZE"),
     quality: extractQuotedValue(source, "GPT_IMAGE_2_QUALITY"),
     timeoutSeconds: extractQuotedValue(source, "GPT_IMAGE_2_TIMEOUT_SECONDS"),
@@ -412,4 +429,13 @@ function readNumberEnv(key: string, fallback: number) {
   if (!raw) return fallback;
   const value = Number(raw);
   return Number.isFinite(value) ? value : fallback;
+}
+
+function readListEnv(key: string, fallback: string[]) {
+  const raw = process.env[key];
+  if (!raw) return fallback;
+  return raw
+    .split(",")
+    .map((item) => normalizeProviderKey(item))
+    .filter(Boolean);
 }

@@ -48,6 +48,10 @@ export async function createOpenAiAssistantCompletion(
 ): Promise<AssistantCompletionResult> {
   assertProviderReady(input.provider);
 
+  if (input.provider.wireApi === "openai-compatible") {
+    return createOpenAiCompatibleChatCompletion(input);
+  }
+
   const body = compactObject({
     model: input.route.modelKey,
     instructions: input.system,
@@ -62,6 +66,28 @@ export async function createOpenAiAssistantCompletion(
     providerKey: input.provider.providerKey,
     modelKey: input.route.modelKey,
     text: extractResponseText(rawResponse),
+    rawResponse
+  };
+}
+
+async function createOpenAiCompatibleChatCompletion(
+  input: AssistantCompletionInput
+): Promise<AssistantCompletionResult> {
+  const messages = [
+    ...(input.system ? [{ role: "system", content: input.system }] : []),
+    { role: "user", content: input.input }
+  ];
+  const body = compactObject({
+    model: input.route.modelKey,
+    messages,
+    temperature: input.temperature
+  });
+
+  const rawResponse = await postOpenAiJson(input.provider, "/chat/completions", body);
+  return {
+    providerKey: input.provider.providerKey,
+    modelKey: input.route.modelKey,
+    text: extractChatCompletionText(rawResponse),
     rawResponse
   };
 }
@@ -197,6 +223,29 @@ function extractResponseText(rawResponse: unknown) {
     if (chunks.length > 0) return chunks.join("\n");
   }
 
+  return JSON.stringify(rawResponse);
+}
+
+function extractChatCompletionText(rawResponse: unknown) {
+  if (isRecord(rawResponse) && Array.isArray(rawResponse.choices)) {
+    const chunks = rawResponse.choices.flatMap((choice) => {
+      if (!isRecord(choice) || !isRecord(choice.message)) return [];
+      const content = choice.message.content;
+      if (typeof content === "string") return [content];
+      if (Array.isArray(content)) {
+        return content.flatMap((item) => {
+          if (!isRecord(item)) return [];
+          if (typeof item.text === "string") return [item.text];
+          if (typeof item.content === "string") return [item.content];
+          return [];
+        });
+      }
+      return [];
+    });
+    if (chunks.length > 0) return chunks.join("\n");
+  }
+
+  if (isRecord(rawResponse) && typeof rawResponse.text === "string") return rawResponse.text;
   return JSON.stringify(rawResponse);
 }
 

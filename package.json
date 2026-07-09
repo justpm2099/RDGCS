@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "pnpm --parallel --filter @rdgcs/api --filter @rdgcs/web dev",
     "dev:local": "pnpm dev:infra && (pnpm dev:api & pnpm dev:web & pnpm dev:worker & wait)",
+    "dev:lan": "LAN_ACCESS=true API_HOST=0.0.0.0 WEB_HOST=0.0.0.0 pnpm dev:local",
     "dev:infra": "docker compose -f infra/docker-compose.yml up -d postgres minio",
     "dev:infra:stop": "docker compose -f infra/docker-compose.yml stop postgres minio",
     "dev:api": "pnpm --filter @rdgcs/api dev",

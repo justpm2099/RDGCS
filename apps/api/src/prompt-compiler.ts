@@ -1,10 +1,14 @@
 import {
+  CreativeBackgroundSchema,
   CreativeDetailMatrixSchema,
   CreativeProfileSchema,
+  CreativeVisualRoleSchema,
   creativeProfilePresets,
+  type CreativeBackground,
   type CreativeDetailLevel,
   type CreativeDetailMatrix,
   type CreativeProfile,
+  type CreativeVisualRole,
   type CreativeUsage,
   type ImagePromptSpec,
   type TagSet
@@ -24,14 +28,25 @@ const promptOrder = [
 
 const negativeCategories = new Set(["constraints", "negative_constraints", "negative"]);
 
+const imageGenerationBoundaryPolicy = {
+  version: "image_generation_boundary_v1",
+  mode: "provider_boundary_first",
+  hard_boundaries: ["no explicit genital exposure", "no sexualized minors or childlike sexualization"],
+  extra_default_censorship: false
+};
+
 export function compileImagePrompt(input: {
   tags: TagSet["tags"];
   targetProvider: string;
   targetModel: string;
   creativeProfile?: unknown;
+  creativeBackground?: unknown;
+  creativeVisualRole?: unknown;
   creativeDetailMatrix?: unknown;
 }): ImagePromptSpec {
   const creativeProfile = readCreativeProfile(input.creativeProfile);
+  const creativeBackground = readCreativeBackground(input.creativeBackground);
+  const creativeVisualRole = readCreativeVisualRole(input.creativeVisualRole);
   const creativeDetailMatrix = readCreativeDetailMatrix(input.creativeDetailMatrix, creativeProfile);
   const profilePreset = creativeProfile
     ? creativeProfilePresets.find((item) => item.id === creativeProfile.usage)
@@ -39,6 +54,9 @@ export function compileImagePrompt(input: {
   const profileStrategy = creativeProfile ? profileStrategies[creativeProfile.usage] : null;
   const matrixPositiveParts = creativeDetailMatrix ? buildMatrixPositiveParts(creativeDetailMatrix) : [];
   const matrixNegativeParts = creativeDetailMatrix ? buildMatrixNegativeParts(creativeDetailMatrix) : [];
+  const backgroundPositiveParts = creativeBackground ? buildBackgroundPositiveParts(creativeBackground) : [];
+  const backgroundNegativeParts = creativeBackground ? buildBackgroundNegativeParts(creativeBackground) : [];
+  const visualRolePositiveParts = creativeVisualRole ? buildVisualRolePositiveParts(creativeVisualRole) : [];
   const profileParts = creativeProfile
     ? compact([
         profilePreset?.label ? `作品用途：${profilePreset.label}` : "",
@@ -71,6 +89,8 @@ export function compileImagePrompt(input: {
   ]).join(", ");
   const positivePrompt = unique([
     ...profileParts,
+    ...backgroundPositiveParts,
+    ...visualRolePositiveParts,
     ...positiveParts,
     ...matrixPositiveParts,
     ...extraPositive,
@@ -80,6 +100,7 @@ export function compileImagePrompt(input: {
   ]).join(", ");
   const negativePrompt = [
     ...matrixNegativeParts,
+    ...backgroundNegativeParts,
     ...negativeParts,
     ...(profileStrategy?.negative ?? []),
     "low quality",
@@ -112,17 +133,33 @@ export function compileImagePrompt(input: {
             visual_priorities: creativeProfile.visualPriorities
           }
         : undefined,
+      creative_background: creativeBackground
+        ? {
+            has_context: Boolean(creativeBackground.context.trim()),
+            has_viewpoint: Boolean(creativeBackground.viewpoint.trim()),
+            has_audience_assumption: Boolean(creativeBackground.audienceAssumption.trim()),
+            has_boundaries: Boolean(creativeBackground.boundaries.trim())
+          }
+        : undefined,
+      creative_visual_role: creativeVisualRole
+        ? {
+            role: creativeVisualRole.role,
+            specialty: creativeVisualRole.specialty,
+            visual_language: creativeVisualRole.visualLanguage
+          }
+        : undefined,
       creative_detail_matrix: creativeDetailMatrix
         ? {
             version: creativeDetailMatrix.version,
             detail_level: creativeDetailMatrix.detailLevel,
             filled_dimensions: countMatrixValues(creativeDetailMatrix)
           }
-        : undefined
+        : undefined,
+      content_boundary_policy: imageGenerationBoundaryPolicy
     },
     explanation: {
-      zh: creativeProfile || creativeDetailMatrix
-        ? "根据用户确认后的标签，并结合创作定位 Profile 与创作细节矩阵，编译为维度感知图片生成 prompt。"
+      zh: creativeProfile || creativeBackground || creativeVisualRole || creativeDetailMatrix
+        ? "根据用户确认后的标签，并结合创作定位、创作背景、视觉角色与创作细节矩阵，编译为维度感知图片生成 prompt。"
         : "根据用户确认后的标签，按主体、场景、风格、构图、光线、镜头和约束顺序编译为图片生成 prompt。"
     }
   };
@@ -199,6 +236,26 @@ function readCreativeProfile(input: unknown): CreativeProfile | null {
   return parsed.success ? parsed.data : null;
 }
 
+function readCreativeBackground(input: unknown): CreativeBackground | null {
+  const parsed = CreativeBackgroundSchema.safeParse(input);
+  if (!parsed.success) return null;
+  return [parsed.data.context, parsed.data.viewpoint, parsed.data.audienceAssumption, parsed.data.boundaries].some((value) =>
+    value.trim()
+  )
+    ? parsed.data
+    : null;
+}
+
+function readCreativeVisualRole(input: unknown): CreativeVisualRole | null {
+  const parsed = CreativeVisualRoleSchema.safeParse(input);
+  if (!parsed.success) return null;
+  return [parsed.data.role, parsed.data.specialty, parsed.data.rationale, parsed.data.promptStrategy, parsed.data.notes].some(
+    (value) => value.trim()
+  ) || parsed.data.visualLanguage.length > 0
+    ? parsed.data
+    : null;
+}
+
 function readCreativeDetailMatrix(input: unknown, profile: CreativeProfile | null): CreativeDetailMatrix | null {
   const parsed = CreativeDetailMatrixSchema.safeParse(input);
   if (parsed.success) return parsed.data;
@@ -244,6 +301,28 @@ function buildMatrixNegativeParts(matrix: CreativeDetailMatrix): string[] {
     ...matrix.negative.qualityRisks,
     ...matrix.negative.platformRisks,
     matrix.negative.notes
+  ]);
+}
+
+function buildBackgroundPositiveParts(background: CreativeBackground): string[] {
+  return compact([
+    background.context ? `创作背景：${background.context}` : "",
+    background.viewpoint ? `表达观点：${background.viewpoint}` : "",
+    background.audienceAssumption ? `受众共识：${background.audienceAssumption}` : ""
+  ]);
+}
+
+function buildBackgroundNegativeParts(background: CreativeBackground): string[] {
+  return compact([background.boundaries ? `表达边界：${background.boundaries}` : ""]);
+}
+
+function buildVisualRolePositiveParts(role: CreativeVisualRole): string[] {
+  return compact([
+    role.specialty ? `视觉角色：${role.specialty}` : "",
+    role.rationale ? `角色判断：${role.rationale}` : "",
+    role.visualLanguage.length ? `专业视觉语言：${role.visualLanguage.join("、")}` : "",
+    role.promptStrategy ? `视觉执行策略：${role.promptStrategy}` : "",
+    role.notes ? `视觉角色备注：${role.notes}` : ""
   ]);
 }
 

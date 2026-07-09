@@ -496,6 +496,7 @@ function AssetCard(props: {
             {isCurrentDraft ? "当前草图" : "设为高清来源"}
           </Button>
         ) : null}
+        <DownloadAssetLink asset={props.asset} />
         <Button onClick={() => props.onOpenDetail(props.asset.id)} disabled={props.loading}>
           详情
         </Button>
@@ -541,6 +542,7 @@ function AssetDetailDrawer(props: {
             <Button onClick={() => props.onToggleFavorite(asset)} disabled={props.loading}>
               {asset.isFavorite ? "取消收藏" : "收藏"}
             </Button>
+            <DownloadAssetLink asset={asset} />
             {asset.status === "archived" ? (
               <Button onClick={() => props.onRestore(asset.id)} disabled={props.loading}>
                 恢复
@@ -662,6 +664,7 @@ function AssetDetailDrawer(props: {
                   <Button onClick={() => props.onToggleFavorite(asset)} disabled={props.loading}>
                     {asset.isFavorite ? "取消收藏" : "收藏"}
                   </Button>
+                  <DownloadAssetLink asset={asset} />
                   {asset.status === "archived" ? (
                     <Button onClick={() => props.onRestore(asset.id)} disabled={props.loading}>
                       恢复
@@ -682,6 +685,27 @@ function AssetDetailDrawer(props: {
       ) : null}
     </Drawer>
   );
+}
+
+function DownloadAssetLink(props: { asset: AssetDto }) {
+  return (
+    <a className="ui-button secondary" href={assetDownloadUrl(props.asset)} download={assetDownloadFilename(props.asset)}>
+      下载
+    </a>
+  );
+}
+
+function assetDownloadUrl(asset: AssetDto) {
+  const separator = asset.uri.includes("?") ? "&" : "?";
+  return `${asset.uri}${separator}download=1`;
+}
+
+function assetDownloadFilename(asset: AssetDto) {
+  const extension = asset.mimeType?.split("/")[1]?.split(";")[0] || "bin";
+  const safeTitle = (asset.title || assetStageLabel(asset) || asset.id)
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${safeTitle || asset.id}.${extension === "jpeg" ? "jpg" : extension}`;
 }
 
 function AssetCreativeGraphPanel(props: { asset: AssetDto }) {

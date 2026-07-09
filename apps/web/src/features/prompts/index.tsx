@@ -103,7 +103,7 @@ function PromptComparisonView(props: {
             采用全部差异
           </Button>
           <Button variant="primary" onClick={props.onOpenImageEditor}>
-            前往编辑器
+            编辑 Prompt
           </Button>
         </div>
       </div>

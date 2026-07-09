@@ -108,7 +108,7 @@ export function usePromptActions(input: {
 
     input.setPromptEditTitle(`采用 v${target.version} 差异的 Prompt`);
     input.setPromptEditSummary(`采用 Prompt v${target.version} 的 ${adoptedFields.join("、")} 字段差异。`);
-    input.setStatus(`已采用目标 v${target.version} 的 ${adoptedFields.join("、")}，请在图片 Prompt Drawer 保存为新版本`);
+    input.setStatus(`已采用目标 v${target.version} 的 ${adoptedFields.join("、")}，请前往编辑器保存为新版本`);
   }
 
   async function rollbackPromptVersion(target: PromptArtifactDto) {

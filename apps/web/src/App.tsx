@@ -22,6 +22,7 @@ export function App() {
             description={controller.activeNavItem.description}
             project={controller.project}
             status={controller.status}
+            apiHealth={controller.apiHealth}
           />
         }
       >

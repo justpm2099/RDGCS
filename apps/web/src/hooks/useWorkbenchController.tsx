@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CreativeDetailMatrix, IntentAnalysis } from "@rdgcs/core";
 
 import { getJson, patchJson, postJson } from "../api/http";
@@ -10,7 +10,13 @@ import { useImageActions } from "../features/image/useImageActions";
 import { usePromptActions } from "../features/prompts/usePromptActions";
 import { useQueueActions } from "../features/queue/useQueueActions";
 import { useProjectQueuePolling } from "./workbench/useProjectQueuePolling";
-import { createWorkflowProject, loadProjectSnapshot, readWorkbenchSeed, viewForProjectType } from "./workbench/projectSession";
+import {
+  createWorkflowProject,
+  loadProjectSnapshot,
+  readWorkbenchSeed,
+  viewForProjectType,
+  type ProjectSnapshot
+} from "./workbench/projectSession";
 import { useWorkbenchNavigation } from "./workbench/useWorkbenchNavigation";
 import { useWorkbenchNotifications } from "./workbench/useWorkbenchNotifications";
 import type {
@@ -35,7 +41,8 @@ import { buildBatchAssetGroups } from "../features/comic/panelUtils";
 import { isActiveJob } from "../utils";
 
 export function useWorkbenchController() {
-  const { activeView, setActiveView, activeModal, setActiveModal, activeNavItem } = useWorkbenchNavigation();
+  const { activeView, routeProjectId, navigateToView, activeModal, setActiveModal, activeNavItem } =
+    useWorkbenchNavigation();
   const [rawInput, setRawInput] = useState(examples[0] ?? "");
   const [project, setProject] = useState<ProjectDto | null>(null);
   const [intentSession, setIntentSession] = useState<IntentSessionDto | null>(null);
@@ -87,6 +94,15 @@ export function useWorkbenchController() {
   const [comicStoryboard, setComicStoryboard] = useState<ComicPanelDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("等待输入需求");
+  const [apiHealth, setApiHealth] = useState<{
+    status: "checking" | "connected" | "degraded" | "disconnected";
+    label: string;
+    lastCheckedAt: string | null;
+  }>({
+    status: "checking",
+    label: "API 检查中",
+    lastCheckedAt: null
+  });
   const [workflowStartedAt, setWorkflowStartedAt] = useState<number | null>(null);
   const [workflowClock, setWorkflowClock] = useState(Date.now());
   const {
@@ -97,6 +113,10 @@ export function useWorkbenchController() {
     resetJobStatusMemory,
     dismissNotification
   } = useWorkbenchNotifications();
+  const setActiveView = useCallback(
+    (view: ActiveView) => navigateToView(view, project?.id ?? routeProjectId ?? null),
+    [navigateToView, project?.id, routeProjectId]
+  );
 
   const canCompile = tagSet?.confirmedByUser && analysis?.content_type === "image";
   const imageRoute = aiConfig?.runtime.routes.image;
@@ -202,11 +222,17 @@ export function useWorkbenchController() {
   });
 
   useEffect(() => {
-    getJson<AiCenterConfigDto>("/api/ai-center/config")
-      .then(setAiConfig)
-      .catch((error) => {
-        setStatus(error instanceof Error ? error.message : "AI Center 配置读取失败");
-      });
+    void refreshAiConfig();
+  }, []);
+
+  useEffect(() => {
+    if (activeView === "aiCenter" && !aiConfig) {
+      void refreshAiConfig();
+    }
+  }, [activeView, aiConfig]);
+
+  useEffect(() => {
+    void refreshApiHealth();
   }, []);
 
   useEffect(() => {
@@ -214,6 +240,39 @@ export function useWorkbenchController() {
     const timer = window.setInterval(() => setWorkflowClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [workflowStartedAt]);
+
+  useEffect(() => {
+    if (!routeProjectId || project?.id === routeProjectId) return;
+    const projectId = routeProjectId;
+    let cancelled = false;
+
+    async function loadRouteProject() {
+      setLoading(true);
+      setStatus("正在加载项目页面...");
+
+      try {
+        const snapshot = await loadProjectSnapshot(projectId);
+        if (cancelled) return;
+        applyProjectSnapshot(snapshot);
+        setStatus(`已打开项目：${snapshot.project.title}`);
+      } catch (error) {
+        if (cancelled) return;
+        setStatus(error instanceof Error ? error.message : "项目加载失败");
+        pushNotification({
+          type: "error",
+          title: "项目加载失败",
+          description: error instanceof Error ? error.message : "刷新当前项目页面时未能读取数据。"
+        });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void loadRouteProject();
+    return () => {
+      cancelled = true;
+    };
+  }, [routeProjectId, project?.id]);
 
   useEffect(() => {
     const seed = readWorkbenchSeed();
@@ -236,7 +295,7 @@ export function useWorkbenchController() {
     setPromptComparison(null);
     resetNotifications();
     resetJobStatusMemory();
-    setActiveView(viewForProjectType(seed.project.type));
+    navigateToView(viewForProjectType(seed.project.type), seed.project.id);
     setStatus("已加载 UI smoke 项目种子");
   }, []);
 
@@ -302,7 +361,7 @@ export function useWorkbenchController() {
       setTagDraft(session.analysis.suggested_tags ?? {});
       setCreativeDetailMatrix(readProjectCreativeDetailMatrix(session.project, session.analysis.suggested_tags ?? {}));
       setRawInput(session.normalizedRawInput);
-      setActiveView(viewForProjectType(session.analysis.content_type));
+      navigateToView(viewForProjectType(session.analysis.content_type), session.project.id);
       setStatus("请确认或编辑标签");
       pushNotification({
         type: "success",
@@ -343,6 +402,42 @@ export function useWorkbenchController() {
     }
   }
 
+  async function refreshAiConfig() {
+    try {
+      const config = await getJson<AiCenterConfigDto>("/api/ai-center/config", { timeoutMs: 15000 });
+      setAiConfig(config);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "AI Center 配置读取失败");
+    }
+  }
+
+  async function refreshApiHealth() {
+    setApiHealth((current) => ({
+      ...current,
+      status: "checking",
+      label: "API 检查中"
+    }));
+
+    try {
+      const [api, db] = await Promise.all([
+        getJson<{ ok: boolean }>("/health", { timeoutMs: 5000 }),
+        getJson<{ ok: boolean }>("/health/db", { timeoutMs: 5000 })
+      ]);
+      const healthy = api.ok && db.ok;
+      setApiHealth({
+        status: healthy ? "connected" : "degraded",
+        label: healthy ? "API 正常" : "API 降级",
+        lastCheckedAt: new Date().toLocaleTimeString()
+      });
+    } catch {
+      setApiHealth({
+        status: "disconnected",
+        label: "API 断开",
+        lastCheckedAt: new Date().toLocaleTimeString()
+      });
+    }
+  }
+
   async function openProject(projectId: string) {
     setLoading(true);
     setStatus("正在加载项目概览...");
@@ -350,27 +445,10 @@ export function useWorkbenchController() {
     try {
       const snapshot = await loadProjectSnapshot(projectId);
 
-      setProject(snapshot.project);
-      setIntentSession(snapshot.intentSession);
-      setAnalysis(null);
-      setTagSet(snapshot.tagSet);
-      setTagDraft(snapshot.tagDraft);
-      setCreativeDetailMatrix(readProjectCreativeDetailMatrix(snapshot.project, snapshot.tagDraft));
-      setPromptArtifact(snapshot.promptArtifact);
-      setPromptHistory(snapshot.promptHistory);
-      setGeneratedAssets([]);
-      setProjectAssets(snapshot.assets);
-      setGenerationJobs(snapshot.jobs);
-      setGenerationBatches(snapshot.batches);
-      setQueueSummary(snapshot.queueSummary);
-      setConfirmedAssetId(snapshot.favoriteAssetId);
-      setPromptComparison(null);
-      setComicStoryboard([]);
-      setComicCharacterId(null);
-      setComicCharacterVersionId(null);
+      applyProjectSnapshot(snapshot);
       resetNotifications();
       resetJobStatusMemory(snapshot.jobs);
-      setActiveView("dashboard");
+      navigateToView("dashboard", snapshot.project.id);
       setActiveModal(null);
       setStatus(`已打开项目：${snapshot.project.title}`);
     } catch (error) {
@@ -378,6 +456,28 @@ export function useWorkbenchController() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function applyProjectSnapshot(snapshot: ProjectSnapshot) {
+    setProject(snapshot.project);
+    setIntentSession(snapshot.intentSession);
+    setAnalysis(null);
+    setTagSet(snapshot.tagSet);
+    setTagDraft(snapshot.tagDraft);
+    setCreativeDetailMatrix(readProjectCreativeDetailMatrix(snapshot.project, snapshot.tagDraft));
+    setPromptArtifact(snapshot.promptArtifact);
+    setPromptHistory(snapshot.promptHistory);
+    setGeneratedAssets([]);
+    setProjectAssets(snapshot.assets);
+    setGenerationJobs(snapshot.jobs);
+    setGenerationBatches(snapshot.batches);
+    setQueueSummary(snapshot.queueSummary);
+    setConfirmedAssetId(snapshot.favoriteAssetId);
+    setPromptComparison(null);
+    setComicStoryboard([]);
+    setComicCharacterId(null);
+    setComicCharacterVersionId(null);
+    resetJobStatusMemory(snapshot.jobs);
   }
 
   async function saveCreativeDetailMatrix() {
@@ -598,6 +698,10 @@ export function useWorkbenchController() {
     activeNavItem,
     project,
     aiConfig,
+    apiHealth: {
+      ...apiHealth,
+      onRetry: refreshApiHealth
+    },
     status: displayStatus,
     loading,
     viewProps

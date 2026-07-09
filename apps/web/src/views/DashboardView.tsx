@@ -3,10 +3,14 @@ import { useEffect, useMemo, useState } from "react";
 import { getJson } from "../api/http";
 import { Button, EmptyState, MetricCard, PageHeader, StatusBadge } from "../components/ui";
 import {
+  creativeBackgroundSummary,
   creativeDetailLevelLabels,
   creativeProfileDescription,
   creativeProfileLabel,
-  readProjectCreativeProfile
+  creativeVisualRoleSummary,
+  readProjectCreativeBackground,
+  readProjectCreativeProfile,
+  readProjectCreativeVisualRole
 } from "../creativeProfile";
 import { formatLatency, formatPercent } from "../features/queue/mappers";
 import type {
@@ -55,6 +59,8 @@ export function DashboardView(props: WorkbenchViewProps) {
   );
   const nextStep = buildNextStep(props);
   const creativeProfile = useMemo(() => readProjectCreativeProfile(props.project), [props.project]);
+  const creativeBackground = useMemo(() => readProjectCreativeBackground(props.project), [props.project]);
+  const creativeVisualRole = useMemo(() => readProjectCreativeVisualRole(props.project), [props.project]);
 
   useEffect(() => {
     let cancelled = false;
@@ -195,7 +201,9 @@ export function DashboardView(props: WorkbenchViewProps) {
           <section className="panel">
             <PageHeader title="下一步建议" description={nextStep.description} />
             <CreativeProfileSummaryPanel
+              backgroundSummary={creativeBackgroundSummary(creativeBackground)}
               profile={creativeProfile}
+              visualRoleSummary={creativeVisualRoleSummary(creativeVisualRole)}
               onEdit={() => props.setActiveView("projects")}
             />
             <div className="dashboard-next-card">
@@ -424,6 +432,8 @@ function GraphRecentEdges(props: { edges: CreativeGraphEdgeDto[] }) {
 
 function CreativeProfileSummaryPanel(props: {
   profile: ReturnType<typeof readProjectCreativeProfile>;
+  backgroundSummary: string;
+  visualRoleSummary: string;
   onEdit: () => void;
 }) {
   return (
@@ -432,6 +442,8 @@ function CreativeProfileSummaryPanel(props: {
         <span>作品定位</span>
         <strong>{creativeProfileLabel(props.profile)}</strong>
         <p>{creativeProfileDescription(props.profile)}</p>
+        <p>{props.visualRoleSummary}</p>
+        <p>{props.backgroundSummary}</p>
       </div>
       <div className="creative-profile-summary-meta">
         <div>

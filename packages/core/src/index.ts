@@ -35,6 +35,131 @@ export const CreativeProfileSchema = z.object({
 });
 export type CreativeProfile = z.infer<typeof CreativeProfileSchema>;
 
+export const CreativeBackgroundSchema = z.object({
+  context: z.string().max(2000).default(""),
+  viewpoint: z.string().max(1000).default(""),
+  audienceAssumption: z.string().max(1000).default(""),
+  boundaries: z.string().max(1000).default("")
+});
+export type CreativeBackground = z.infer<typeof CreativeBackgroundSchema>;
+
+export const CreativeVisualRoleSchema = z.object({
+  role: z.string().min(1).max(120).default("photographer"),
+  specialty: z.string().min(1).max(160).default("人像摄影师"),
+  rationale: z.string().max(1000).default(""),
+  visualLanguage: z.array(z.string().min(1).max(120)).default([]),
+  promptStrategy: z.string().max(1000).default(""),
+  notes: z.string().max(1000).default("")
+});
+export type CreativeVisualRole = z.infer<typeof CreativeVisualRoleSchema>;
+
+export const CreativeConsistencyConceptSchema = z.object({
+  label: z.string().min(1).max(120),
+  anyOf: z.array(z.string().min(1).max(120)).min(1),
+  weight: z.number().min(0).max(10).default(1)
+});
+export type CreativeConsistencyConcept = z.infer<typeof CreativeConsistencyConceptSchema>;
+
+export const CreativeConsistencyGateSchema = z.object({
+  version: z.literal("v1").default("v1"),
+  enabled: z.boolean().default(true),
+  coreTheme: z.string().max(300).default(""),
+  minScore: z.number().min(0).max(1).default(0.75),
+  requiredConcepts: z.array(CreativeConsistencyConceptSchema).default([]),
+  forbiddenPositiveTerms: z.array(z.string().min(1).max(120)).default([]),
+  pauseOnProviderRewrite: z.boolean().default(true),
+  notes: z.string().max(1000).default("")
+});
+export type CreativeConsistencyGate = z.infer<typeof CreativeConsistencyGateSchema>;
+
+export type CreativeVisualRolePreset = {
+  id: string;
+  label: string;
+  description: string;
+  role: CreativeVisualRole;
+};
+
+export const creativeVisualRolePresets: CreativeVisualRolePreset[] = [
+  {
+    id: "photographer",
+    label: "摄影师",
+    description: "强调镜头、光线、姿态、肤质、空间和真实质感。",
+    role: {
+      role: "photographer",
+      specialty: "人像摄影师 / 时尚摄影师",
+      rationale: "主题依赖人物气质、身体语言、光线与镜头调度，需要用摄影语言定义视觉表达。",
+      visualLanguage: ["镜头焦段", "布光", "姿态引导", "肤质", "服装造型", "场景氛围"],
+      promptStrategy: "用摄影术语组织主体、姿态、服装、光线和环境，而不是只堆叠抽象形容词。",
+      notes: ""
+    }
+  },
+  {
+    id: "comic_artist",
+    label: "漫画家",
+    description: "强调夸张符号、分格节奏、表情动作和叙事可读性。",
+    role: {
+      role: "comic_artist",
+      specialty: "讽刺漫画家 / 分镜漫画家",
+      rationale: "主题依赖梗、反差、夸张和连续分格表达，适合用漫画语言放大信息点。",
+      visualLanguage: ["分格节奏", "夸张表情", "动作线", "视觉隐喻", "对白气泡", "符号化道具"],
+      promptStrategy: "优先组织画格顺序、笑点反差、角色表演和符号隐喻。",
+      notes: ""
+    }
+  },
+  {
+    id: "graphic_designer",
+    label: "平面设计师",
+    description: "强调版式、字体、留白、层级和传播效率。",
+    role: {
+      role: "graphic_designer",
+      specialty: "海报视觉设计师 / 社媒平面设计师",
+      rationale: "主题需要在信息流或海报中快速传达，核心是视觉层级与传播识别。",
+      visualLanguage: ["版式", "视觉层级", "字体区域", "留白", "色块", "符号系统"],
+      promptStrategy: "优先控制构图、标题安全区、主视觉和传播符号。",
+      notes: ""
+    }
+  },
+  {
+    id: "illustrator",
+    label: "插画师",
+    description: "强调风格化、色彩系统、笔触、叙事画面和情绪完整。",
+    role: {
+      role: "illustrator",
+      specialty: "叙事插画师 / 概念插画师",
+      rationale: "主题需要风格化审美和完整画面叙事，适合通过插画语言建立世界观与情绪。",
+      visualLanguage: ["笔触", "色彩系统", "造型夸张", "环境细节", "叙事符号", "情绪氛围"],
+      promptStrategy: "用插画风格、造型、色彩和叙事细节组织 prompt。",
+      notes: ""
+    }
+  },
+  {
+    id: "cinematographer",
+    label: "电影摄影指导",
+    description: "强调镜头语言、场面调度、戏剧光和故事瞬间。",
+    role: {
+      role: "cinematographer",
+      specialty: "电影摄影指导",
+      rationale: "主题适合被处理为电影剧照或关键镜头，需要强调镜头位置、光线动机和戏剧瞬间。",
+      visualLanguage: ["景别", "镜头运动感", "戏剧光", "场面调度", "色彩分级", "故事瞬间"],
+      promptStrategy: "用电影摄影语言描述景别、光线、调度、情绪和画面节奏。",
+      notes: ""
+    }
+  },
+  {
+    id: "art_director",
+    label: "广告美术指导",
+    description: "强调受众、卖点、品牌感、造型系统和视觉冲击。",
+    role: {
+      role: "art_director",
+      specialty: "广告美术指导 / 造型总监",
+      rationale: "主题需要明确受众感知和商业表达，适合用美术指导语言统一造型、场景和视觉记忆点。",
+      visualLanguage: ["视觉卖点", "造型系统", "品牌质感", "场景陈设", "受众心理", "记忆点"],
+      promptStrategy: "围绕受众、风格定位、主视觉和商业可用性组织 prompt。",
+      notes: ""
+    }
+  }
+];
+
 const CreativeDetailStringArraySchema = z.array(z.string().min(1).max(160)).default([]);
 
 export const CreativeDetailMatrixSchema = z.object({
@@ -194,7 +319,9 @@ export const creativeProfilePresets: CreativeProfilePreset[] = [
 
 export const CreateIntentRequestSchema = z.object({
   rawInput: z.string().min(1),
-  contentType: ContentTypeSchema.optional()
+  contentType: ContentTypeSchema.optional(),
+  creativeBackground: CreativeBackgroundSchema.optional(),
+  creativeVisualRole: CreativeVisualRoleSchema.optional()
 });
 
 export const CreateProjectRequestSchema = z.object({
@@ -216,6 +343,8 @@ export const UpdateProjectRequestSchema = z
 export const CreateProjectIntentSessionRequestSchema = z.object({
   rawInput: z.string().min(1),
   contentType: ContentTypeSchema.optional(),
+  creativeBackground: CreativeBackgroundSchema.optional(),
+  creativeVisualRole: CreativeVisualRoleSchema.optional(),
   analysis: z.lazy(() => IntentAnalysisSchema).optional()
 });
 
@@ -454,6 +583,24 @@ export const CreateImageGenerationBatchRequestSchema = z.object({
   metadata: z.record(z.unknown()).default({})
 });
 export type CreateImageGenerationBatchRequest = z.infer<typeof CreateImageGenerationBatchRequestSchema>;
+
+export const PreviewImageDirectionCardsRequestSchema = z.object({
+  rawInput: z.string().min(1).max(500),
+  count: z.number().int().min(1).max(16).default(16),
+  targetProvider: z.string().default("generic"),
+  targetModel: z.string().default("generic-image")
+});
+export type PreviewImageDirectionCardsRequest = z.infer<typeof PreviewImageDirectionCardsRequestSchema>;
+
+export const QueueImageDirectionCardsRequestSchema = PreviewImageDirectionCardsRequestSchema.extend({
+  route: z.string().default("image_draft"),
+  mode: z.enum(["draft", "intent", "standard", "final"]).default("draft"),
+  size: z.string().default("1024x1024"),
+  quality: z.string().default("low"),
+  priority: z.number().int().min(-100).max(100).default(50),
+  maxAttempts: z.number().int().min(1).max(5).default(1)
+});
+export type QueueImageDirectionCardsRequest = z.infer<typeof QueueImageDirectionCardsRequestSchema>;
 
 export const GenerateVideoRequestSchema = z.object({
   promptArtifactId: z.string().uuid(),
