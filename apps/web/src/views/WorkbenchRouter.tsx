@@ -1,6 +1,7 @@
 import type { ActiveView, WorkbenchViewProps } from "../types";
 import {
   AiCenterView,
+  ArtistWorkbenchView,
   AssetLibraryView,
   CharacterLibraryView,
   ComicBatchView,
@@ -10,6 +11,7 @@ import {
   GenerationQueueView,
   ImageWorkspaceView,
   PlaceholderView,
+  ProviderLabView,
   ProjectsView,
   PromptVersionView,
   ShortDramaView,
@@ -23,6 +25,8 @@ export function WorkbenchRouter(props: { activeView: ActiveView; viewProps: Work
       return <DashboardView {...props.viewProps} />;
     case "projects":
       return <ProjectsView {...props.viewProps} />;
+    case "artist":
+      return <ArtistWorkbenchView {...props.viewProps} />;
     case "image":
       return <ImageWorkspaceView {...props.viewProps} />;
     case "comic":
@@ -47,6 +51,8 @@ export function WorkbenchRouter(props: { activeView: ActiveView; viewProps: Work
       return <TemplateLibraryView {...props.viewProps} />;
     case "content":
       return <ContentLibraryView {...props.viewProps} />;
+    case "providerLab":
+      return <ProviderLabView {...props.viewProps} />;
     default:
       return <PlaceholderView {...props.viewProps} />;
   }

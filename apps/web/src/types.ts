@@ -624,6 +624,7 @@ export type BatchAssetGroup = {
 export type ActiveView =
   | "dashboard"
   | "projects"
+  | "artist"
   | "image"
   | "comic"
   | "video"
@@ -635,6 +636,7 @@ export type ActiveView =
   | "characters"
   | "templates"
   | "content"
+  | "providerLab"
   | "aiCenter";
 
 export type ActiveModal = "project" | "intent" | null;
@@ -802,7 +804,8 @@ export const navGroups: NavGroup[] = [
     label: "起点",
     items: [
       { id: "dashboard", label: "工作台", description: "项目概览和下一步" },
-      { id: "projects", label: "项目库", description: "创建、打开和编辑项目" }
+      { id: "projects", label: "项目库", description: "创建、打开和编辑项目" },
+      { id: "artist", label: "AI 艺术家", description: "对话协商和创作包" }
     ]
   },
   {
@@ -832,6 +835,7 @@ export const navGroups: NavGroup[] = [
       { id: "characters", label: "角色库", description: "角色设定复用" },
       { id: "content", label: "素材库", description: "场景、服装、镜头等" },
       { id: "templates", label: "模板库", description: "标签和提示词模板" },
+      { id: "providerLab", label: "Provider Lab", description: "模型实验和边界记录" },
       { id: "aiCenter", label: "AI Center", description: "模型配置和状态" }
     ]
   }

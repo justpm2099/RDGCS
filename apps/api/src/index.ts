@@ -16,10 +16,12 @@ import {
   ContentRiskLevelSchema,
   ContentTypeSchema,
   ContentUsageTargetTypeSchema,
+  CreateCreativeGraphEdgesRequestSchema,
   CreateCharacterRequestSchema,
   CreateContentItemRequestSchema,
   CreateContentPackRequestSchema,
   CreateContentUsageRequestSchema,
+  CreateArtistImagePromptRequestSchema,
   CreateEvaluationReportRequestSchema,
   CreateFeedbackRequestSchema,
   CreateImprovementPlanRequestSchema,
@@ -84,6 +86,7 @@ import {
   createContentItem,
   createContentPack,
   createContentUsage,
+  createCreativeGraphEdge,
   createMockAssetEvaluationReport,
   createImprovementPlanFromEvaluation,
   createGenerationBatch,
@@ -313,6 +316,26 @@ app.get("/api/projects/:projectId/creative-graph", async (c) => {
   try {
     const graph = await getCreativeGraphProjection(c.req.param("projectId"));
     return c.json(graph);
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.post("/api/projects/:projectId/creative-graph/edges", async (c) => {
+  try {
+    const projectId = c.req.param("projectId");
+    const body = await c.req.json().catch(() => null);
+    const parsed = CreateCreativeGraphEdgesRequestSchema.parse(body);
+    const items = await Promise.all(
+      parsed.edges.map((edge) =>
+        createCreativeGraphEdge({
+          projectId,
+          ...edge,
+          createdBy: "user"
+        })
+      )
+    );
+    return c.json({ items }, 201);
   } catch (error) {
     return handleRouteError(c, error);
   }
@@ -863,6 +886,51 @@ app.post("/api/projects/:projectId/prompts/edit-image", async (c) => {
       promptJson: spec,
       parameters: spec.parameters,
       compilerVersion: "image_prompt_editor_v1",
+      createdBy: "user"
+    });
+
+    return c.json({ promptArtifact, spec }, 201);
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+app.post("/api/projects/:projectId/prompts/artist-image", async (c) => {
+  try {
+    const projectId = c.req.param("projectId");
+    const body = await c.req.json().catch(() => null);
+    const parsed = CreateArtistImagePromptRequestSchema.parse(body);
+    const imageRoute = resolveAiRoute("image");
+    const targetProvider = parsed.targetProvider ?? imageRoute.providerKey;
+    const targetModel = parsed.targetModel ?? imageRoute.modelKey;
+    const spec = {
+      type: "image_prompt" as const,
+      target_provider: targetProvider,
+      target_model: targetModel,
+      positive_prompt: parsed.positivePrompt,
+      negative_prompt: parsed.negativePrompt,
+      parameters: {
+        ...parsed.parameters,
+        artist_package: parsed.artistPackage,
+        source: "ai_artist_workbench",
+        created_at: new Date().toISOString()
+      },
+      explanation: {
+        zh: "由 AI 艺术家协作工作台生成的结构化创作包派生。"
+      }
+    };
+    const promptArtifact = await createGenericPromptArtifact({
+      projectId,
+      tagSetId: null,
+      type: "image_prompt",
+      targetProvider,
+      targetModel,
+      title: parsed.title ?? "AI 艺术家图片 Prompt",
+      positivePrompt: spec.positive_prompt,
+      negativePrompt: spec.negative_prompt,
+      promptJson: spec,
+      parameters: spec.parameters,
+      compilerVersion: "ai_artist_image_prompt_v1",
       createdBy: "user"
     });
 

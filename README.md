@@ -142,6 +142,7 @@ pnpm smoke:ui
 Product validation:
 
 ```bash
+pnpm validation:ai-artist-loop
 pnpm validation:four-seasons-profile
 ```
 

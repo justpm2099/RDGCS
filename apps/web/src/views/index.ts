@@ -1,4 +1,5 @@
 export { AiCenterView } from "./AiCenterView";
+export { ArtistWorkbenchView } from "./ArtistWorkbenchView";
 export { AssetLibraryView } from "./AssetLibraryView";
 export { CharacterLibraryView } from "./CharacterLibraryView";
 export { ComicBatchView } from "./ComicBatchView";
@@ -8,6 +9,7 @@ export { DraftBoxView } from "./DraftBoxView";
 export { GenerationQueueView } from "./GenerationQueueView";
 export { ImageWorkspaceView } from "./ImageWorkspaceView";
 export { PlaceholderView } from "./PlaceholderView";
+export { ProviderLabView } from "./ProviderLabView";
 export { ProjectsView } from "./ProjectsView";
 export { PromptVersionView } from "./PromptVersionView";
 export { ShortDramaView } from "./ShortDramaView";

@@ -340,6 +340,22 @@ export const UpdateProjectRequestSchema = z
   })
   .refine((value) => Object.keys(value).length > 0, "At least one project field must be provided.");
 
+export const CreateCreativeGraphEdgeRequestSchema = z.object({
+  sourceType: z.string().min(1).max(80),
+  sourceId: z.string().min(1).max(240),
+  targetType: z.string().min(1).max(80),
+  targetId: z.string().min(1).max(240),
+  relationType: z.string().min(1).max(80),
+  confidence: z.number().min(0).max(1).optional(),
+  metadata: z.record(z.unknown()).default({})
+});
+export type CreateCreativeGraphEdgeRequest = z.infer<typeof CreateCreativeGraphEdgeRequestSchema>;
+
+export const CreateCreativeGraphEdgesRequestSchema = z.object({
+  edges: z.array(CreateCreativeGraphEdgeRequestSchema).min(1).max(100)
+});
+export type CreateCreativeGraphEdgesRequest = z.infer<typeof CreateCreativeGraphEdgesRequestSchema>;
+
 export const CreateProjectIntentSessionRequestSchema = z.object({
   rawInput: z.string().min(1),
   contentType: ContentTypeSchema.optional(),
@@ -714,6 +730,17 @@ export const EditImagePromptRequestSchema = z.object({
   editSummary: z.string().optional()
 });
 export type EditImagePromptRequest = z.infer<typeof EditImagePromptRequestSchema>;
+
+export const CreateArtistImagePromptRequestSchema = z.object({
+  title: z.string().min(1).max(160).optional(),
+  positivePrompt: z.string().min(1),
+  negativePrompt: z.string().optional(),
+  targetProvider: z.string().optional(),
+  targetModel: z.string().optional(),
+  parameters: z.record(z.unknown()).default({}),
+  artistPackage: z.record(z.unknown()).default({})
+});
+export type CreateArtistImagePromptRequest = z.infer<typeof CreateArtistImagePromptRequestSchema>;
 
 export const RollbackImagePromptRequestSchema = z.object({
   title: z.string().optional(),

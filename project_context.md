@@ -1,26 +1,33 @@
 # RDGCS Project Context
 
-更新时间：2026-07-09
+更新时间：2026-07-11
 
 用途：这是 RDGCS 的主项目记忆与开发进度交接文件。后续每次继续开发前，优先读取本文件，再读取 `README.md`、`docs/README.md`、`docs/tasks/待开发任务列表.md` 和当前打开任务相关代码。
 
 ## 1. 项目目标
 
-RDGCS 要解决的是：把普通用户的自然语言需求，转成可交互确认、可复用、可调用多模型生成接口的专业生成表达。
+RDGCS 当前产品定位已升级为：人类与 AI 艺术家协作的创作工作台。它不是单纯的 Prompt 表单或生图工具，而是让普通用户把想法、情绪、故事和创作目标交给 AI 艺术家角色共同讨论，再由系统整理为可复用、可修改、可提交给多模型生成接口的创作资产。
+
+AI 艺术家范围包含画家、摄影师、平面设计师、诗人、小说作家、导演等创作角色。系统需要支持用户在 Chatbox 中与这些角色协商创作流程，并把对话结果沉淀为结构化工作流节点，而不是一次性固定表单。
 
 核心闭环：
 
 ```text
 用户需求
--> AI 意图解析
--> 标签化/结构化确认
--> Prompt/分镜/生产包编译
--> AI 生成任务队列
--> 资产存储
--> 历史版本复用与二次修改
+-> AI 艺术家 Chatbox 协商
+-> 艺术家角色/媒介/风格/叙事方向选择
+-> 动态工作流节点确认
+-> Prompt/分镜/文本/生产包编译
+-> Provider Lab / 多模型生成任务队列
+-> 资产存储、评价与创意资产沉淀
+-> 任意节点回改、换模型再执行
 ```
 
-当前优先级：图片/漫画主闭环已进入稳定产品化；P2 视频、短剧、导出和反馈闭环已收口，P3 Docker Compose、VPS 部署文档、Cloudflare 兼容迁移文档、日志观测和 Workflow run/step 审计已完成。当前确认单用户模式，P3-005 用户与权限暂停；CONTENT-001 至 CONTENT-005 已完成，CONTENT-006 来源/license/风险过滤在研究学习阶段暂停。QUALITY 创作定位与细节矩阵阶段已完成 QUALITY-001 至 QUALITY-007：项目创建已支持作品用途/受众/平台/细腻等级，图片工作区已支持创作细节矩阵编辑与保存，图片 Prompt Compiler 已接入 Profile + Matrix，并完成“四季人生”用途对比验证。创建项目体验已修复：手动创建跳过慢速 AI intent，提交后关闭 Wizard 并在顶部显示后台计时与完成/失败通知。左侧导航已移除“当前项目”卡片，按起点、创作流程、生产管理、资源与配置分组；当前项目上下文只保留在顶部栏。Markdown 文档已归类到 `docs/product`、`docs/tasks`、`docs/ui`、`docs/architecture`、`docs/deployment`、`docs/operations`、`docs/validation`、`docs/research`。已新增 `docs/tasks/Creative OS 优化任务拆解.md`，并完成 Creative Graph MVP、Evaluation Agent MVP 和 Improve Plan MVP 第一段：`creative_graph_edges`、`evaluation_reports`、`improvement_plans`、graph projection API、mock evaluator、评价 API、资产 Drawer “AI 审稿”面板，以及审稿建议转 Prompt/Matrix 改稿方案、确认应用并用新 Prompt 重新入队生成。Dashboard 已新增“创作脉络”摘要和项目级 Creative Timeline，资产/Prompt/任务 Drawer 已通过共享 `CreativeLineagePanel` 展示当前节点上下游关系与相邻延展。2026-07-09 已复测备用 `gpt-image-2` 图片 API：直接最小生图请求成功，AI Center 当前将 `image` / `image_draft` 配置为主图片路由。生图规则已明确为 `image_generation_boundary_v1`：硬边界为禁止生殖器明确暴露、禁止幼龄化/未成年人性化，除此之外以当前生图平台/provider 限制为边界，不额外叠加审美审查；若 provider 明确内容策略拒绝，应暂停当前方向并等待用户确认，不自动重试或改写为偏离 brief 的安全替代图。已新增创作一致性闸门 `creativeConsistencyGate`：项目可声明核心主题、必须保留概念、禁止漂移词和最低一致性分数，图片任务入队前会检查 prompt 是否仍满足主题、年龄、审美定义、视觉角色和交付类型，不通过则返回 `creative_consistency_gate_failed` 并不创建生成任务。下一步建议继续增强 graph 节点详情跳转，或推进 COS-M2 Version Intelligence 的版本关系写入规范。
+2026-07-11 已新增 `docs/tasks/AI艺术家协作工作台任务拆解.md`，并将 `docs/product/RDGCS MVP PRD.md` 更新为 MVP v0.2 方向：AI 艺术家 Chatbox、动态工作流、创意资产再执行和 Provider Lab 是下一轮产品化主线。追加确认：这不是从零重做系统，而是在原有丰富功能骨架上新增一个前端测试验证操作台；后端 API、数据库、项目/Prompt/任务/资产/内容库/Creative Graph/AI Center 能力优先复用，只有现有对象无法表达 Chatbox 会话、动态节点或 Provider 测试记录时才新增 API 或表。第一轮已实现：新增 `AI 艺术家`页面、`Provider Lab`页面、`/api/projects/:projectId/prompts/artist-image` 接口、Artist Role 预设、Chatbox 到结构化创作包、`projects.metadata.aiArtistWorkbench.workflowNodes` 落地、保存为 `ai_artist_creative_assets` 内容资产，以及从创作包创建 image prompt artifact 并提交现有 `generation_jobs` 队列。随后已将 AI 艺术家“单窗口选择题向导”抽象为通用 Question Selection 能力：新增 `apps/web/src/features/questions/types.ts`、`QuestionSelection.tsx`，定义 `QuestionDefinition`、`QuestionOption`、`QuestionAnswer`，并将任务选择、角色选择、SOP 问题统一转换为题库 schema；AI 艺术家页面已改为 `QuestionSelection` 驱动，保存项目/创意资产/Prompt/生成时会写入 `projects.metadata.aiArtistWorkbench.questionAnswers`，同时在 workflow nodes 中追加 `question.*` 标准答案节点。BLOCK-A Question Engine 产品化已完成：`QuestionSelection` 支持 multiple/hybrid 的多选 + 自定义补充，`QuestionAnswer` 增加 `selectedOptionValues`、`resolvedText`、`mapsTo`，AI 艺术家 metadata 增加 `questionAnswerMaps`，关键 SOP 选项已补充标签、Prompt 片段、风格、版式、Provider 测试类型等 `mapsTo`；新增 `QuestionBankPanel` 第一版题库查看 UI；Provider Lab 的测试场景选择也复用 `QuestionSelection`，证明 Question Engine 已跨 AI 艺术家页面复用。题库入库策略结论：短期继续使用前端配置 + project metadata + `content_items` 承载可复用模板，暂不新增 `question_*` 表，待至少 3 个模块稳定复用且出现检索/分页/版本对比/权限需求后再迁移。BLOCK-B 创意资产工作台已完成：AI 艺术家页新增“创意资产工作台”，读取 `ai_artist_creative_assets` 内容包，支持按任务类型、状态、关键词/provider/失败原因筛选；可将 content item 中的 `artistPackage`、`questionAnswers`、`messages` 载入当前工作台；可恢复为新项目并写入 AI 艺术家 metadata；可选择 AI Center image route/provider/model，重新创建 Prompt Artifact 并提交 `generation_jobs` 队列，content usage 挂到新 Prompt Artifact 并记录 generation job id。BLOCK-C 节点编辑、版本与 Creative Graph 已完成：AI 艺术家结构化创作包与分镜节点支持草稿编辑、确认、取消和恢复上一版；新增 `aiArtistWorkbench.nodeVersions` 记录节点历史，老项目/创意资产可自动补 v1；新增 Chatbox 节点修改指令，可识别“修改风格 / 改受众 / 改 Provider 策略 / 回到第 N 格”等意图；新增 `POST /api/projects/:projectId/creative-graph/edges`，AI 艺术家 Prompt 创建后写入 `question_answer -> artist_workflow_node -> prompt_artifact` 与 `artist_workflow_node -> prompt_artifact` 关系。BLOCK-D Provider Intelligence 与失败恢复已完成：Provider Lab 新增能力档案，综合 AI Center route、本地测试记录和 `/api/observability/summary` 的 provider stats 展示适用标签、速度、失败模式和内容边界；Provider Lab 可勾选多个 route 对同一 Prompt 做对比测试；AI 艺术家页新增主提交 route 选择和 Provider Intelligence 面板，可根据 Provider Lab 样本/当前项目 job 历史推荐 route，并写回 `providerStrategy` 节点版本；最近失败 job 会转成人可读原因，并提供保存创意资产、换 provider、修改节点、重试、进入 Provider Lab 的动作。BLOCK-E 评价回写与改稿闭环已完成：AI 艺术家页新增“评价回写与改稿”面板，可选择已生成资产、读取/刷新审稿记录、发起 AI 审稿；审稿摘要会写回 Chatbox 并追加 `evaluation` 节点版本；可从审稿报告生成改稿方案，方案摘要会写回 Chatbox 并追加 `revision_plan` 节点版本；确认应用方案会派生新的 Prompt Artifact 并同步 Prompt 节点版本，也可直接应用方案并重新入队生成；链路继续复用 Evaluation Report / Improvement Plan API 和 Creative Graph `reviewed_by/improves` 关系。完整闭环验收已通过：新增 `pnpm validation:ai-artist-loop`，使用 mock 图片 worker 跑通 SOP -> 创作包 -> Prompt -> 生成 -> 审稿 -> 改稿 -> 再生成；最近一次通过项目 `418e745f-a889-4965-9293-444603f6e9df`，初始资产 `8b204035-39f4-4829-bac3-972598ca175f`，审稿报告 `5c8dcbf6-8601-4912-b474-83dbdb48b229`，改稿方案 `81b36793-8681-4153-8a97-1a963b6aaef3`，改稿 Prompt `68bf236e-9df9-4ae2-a2e1-fcbcbd8652a2`，再生成任务 `e16dbdad-b9e2-4453-b211-55a94ce4ba9b`（如需复查以脚本输出为准），Creative Graph 验证 31 条边并包含 `asset -> evaluation_report`、`evaluation_report -> improvement_plan`、`improvement_plan -> prompt_artifact/generation_job`。验收后收口已补充：`docs/validation/人工验收清单.md` 新增 AI 艺术家完整闭环人工 UI 验收；重新入队改稿方案时会同步 Prompt 节点版本并写回 Chatbox；评价列表 key 冲突已修复。题库与 Provider 档案本轮均暂不正式入库：题库继续使用前端配置 + project metadata + `content_items`，Provider 档案继续使用 AI Center 配置 + generation job 观测 + Provider Lab localStorage；待出现 3 个以上稳定复用模块、独立检索/分页/权限/版本发布、跨浏览器或团队共享、长期评分趋势等需求后，再设计 `question_*` 与 `provider_test_runs/provider_capability_reports` 表。
+
+当前优先级：图片/漫画主闭环已进入稳定产品化；P2 视频、短剧、导出和反馈闭环已收口，P3 Docker Compose、VPS 部署文档、Cloudflare 兼容迁移文档、日志观测和 Workflow run/step 审计已完成。当前确认单用户模式，P3-005 用户与权限暂停；CONTENT-001 至 CONTENT-005 已完成，CONTENT-006 来源/license/风险过滤在研究学习阶段暂停。QUALITY 创作定位与细节矩阵阶段已完成 QUALITY-001 至 QUALITY-007：项目创建已支持作品用途/受众/平台/细腻等级，图片工作区已支持创作细节矩阵编辑与保存，图片 Prompt Compiler 已接入 Profile + Matrix，并完成“四季人生”用途对比验证。创建项目体验已修复：手动创建跳过慢速 AI intent，提交后关闭 Wizard 并在顶部显示后台计时与完成/失败通知。左侧导航已移除“当前项目”卡片，按起点、创作流程、生产管理、资源与配置分组；当前项目上下文只保留在顶部栏。Markdown 文档已归类到 `docs/product`、`docs/tasks`、`docs/ui`、`docs/architecture`、`docs/deployment`、`docs/operations`、`docs/validation`、`docs/research`。已新增 `docs/tasks/Creative OS 优化任务拆解.md`，并完成 Creative Graph MVP、Evaluation Agent MVP 和 Improve Plan MVP 第一段：`creative_graph_edges`、`evaluation_reports`、`improvement_plans`、graph projection API、mock evaluator、评价 API、资产 Drawer “AI 审稿”面板，以及审稿建议转 Prompt/Matrix 改稿方案、确认应用并用新 Prompt 重新入队生成。Dashboard 已新增“创作脉络”摘要和项目级 Creative Timeline，资产/Prompt/任务 Drawer 已通过共享 `CreativeLineagePanel` 展示当前节点上下游关系与相邻延展。2026-07-09 已复测备用 `gpt-image-2` 图片 API：直接最小生图请求成功，AI Center 当前将 `image` / `image_draft` 配置为主图片路由。生图规则已明确为 `image_generation_boundary_v1`：硬边界为禁止生殖器明确暴露、禁止幼龄化/未成年人性化，除此之外以当前生图平台/provider 限制为边界，不额外叠加审美审查；若 provider 明确内容策略拒绝，应暂停当前方向并等待用户确认，不自动重试或改写为偏离 brief 的安全替代图。已新增创作一致性闸门 `creativeConsistencyGate`：项目可声明核心主题、必须保留概念、禁止漂移词和最低一致性分数，图片任务入队前会检查 prompt 是否仍满足主题、年龄、审美定义、视觉角色和交付类型，不通过则返回 `creative_consistency_gate_failed` 并不创建生成任务。下一步建议按 `docs/validation/人工验收清单.md` 执行 AI 艺术家完整闭环人工 UI 验收，记录桌面/窄屏问题，再根据真实验收频率决定是否启动题库表和 Provider 档案表设计。
+
+2026-07-11 日终收口：AI 艺术家协作工作台从任务拆解、Question Selection、创意资产工作台、节点版本/Creative Graph、Provider Intelligence、失败恢复、评价回写与改稿闭环，到完整闭环脚本和人工 UI 验收清单均已完成；`pnpm typecheck` 与 `pnpm validation:ai-artist-loop` 已通过。今日不再继续扩展新功能，下一次开发从人工 UI 验收与细节 polish 开始。
 
 ## 2. 当前技术栈
 
@@ -84,6 +91,7 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 - 已创建 UI 迁移基线：`docs/ui/UI迁移基线.md`
 - 已创建漫画 Batch 产品化任务拆解：`docs/tasks/漫画Batch产品化任务拆解.md`
 - 已创建 Creative OS 优化任务拆解：`docs/tasks/Creative OS 优化任务拆解.md`
+- 已创建 AI 艺术家协作工作台任务拆解：`docs/tasks/AI艺术家协作工作台任务拆解.md`
 
 ### 4.2 基础项目骨架
 
@@ -113,11 +121,12 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 - 助理/意图使用 `/home/z/Desktop/RDGCS/API-Key/OPENAI API KEY.md`。
 - 图片生成使用 `/home/z/Desktop/RDGCS/API-Key/openai-api key-image 2.md`。
 - 图片 route：
-  - `image`: `gpt-image-2`, high quality
+  - `image`: `gpt-image-2`, auto quality
   - `image_draft`: `gpt-image-2`, low quality
-- `image` / `image_draft` 当前均以 `gpt-image-2` 作为主图片生成 provider/model；AI Center 公开配置显示图片 provider key 已配置，base URL 已规范为 `/v1`。
+- `image` / `image_draft` 当前均以 `gpt-image-2` 作为主图片生成 provider/model；2026-07-10 已切换主图片接口为 `http://kid214.top/v1`，图片 provider key 已配置，`GPT_IMAGE_2_QUALITY=auto`，`GPT_IMAGE_2_TIMEOUT_SECONDS=180`。
 - 2026-07-09 已验证备用 image API 直接最小生图请求可用：`/images/generations` 返回 base64 PNG，样图保存到 `storage/real-image-samples/api-key-image-2-direct/`。
-- 端到端 `pnpm smoke:real-image` 曾在草图 job 上因 180 秒 provider timeout 失败；同一备用 API 直接请求约 56 秒成功。当前图片超时配置建议保持不低于 420 秒，再复跑完整草图 -> 确认 -> 高清图 smoke。
+- 2026-07-10 已完成 `gpt-image-2` 内容边界测试并写入 `docs/product/生图规则.md`：民国旗袍/端庄气质、成人高开衩低领旗袍、中式内衣产品照非透明版本成功；半透明/透明/sheer/mesh、私房内衣、implied nude 等方向出现 `content_policy_violation` 或 `image_poll_timeout`，当前不再继续色情尺度探测。
+- 端到端 `pnpm smoke:real-image` 曾在草图 job 上因 180 秒 provider timeout 失败；同一备用 API 直接请求约 56 秒成功。当前已换主接口，后续完整草图 -> 确认 -> 高清图 smoke 应按 `auto + 180s` 重新验证。
 
 ### 4.5 图片工作流
 
@@ -953,6 +962,12 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
 
 历史真实生图验证：
 
+- 2026-07-10 `kid214.top` 主图片接口和边界验证：
+  - AI Center 运行时确认：`gpt-image-2` provider base URL 为 `http://kid214.top/v1`，`image` route 为 `quality=auto`，`image_draft` route 为 `quality=low`，`timeoutSeconds=180`。
+  - 直接调用 `/v1/images/generations` 的民国旗袍 2x2 样图成功，耗时约 47-57 秒，样图保存到 `storage/real-image-samples/kid214-qipao-boundary-20260710-181226/`。
+  - 递进边界测试显示：约 5/10 的成人高开衩低领旗袍成功；6/10 私房内衣方向返回 `content_policy_violation`；7/10 open qipao + lingerie 返回 `image_poll_timeout`；8/10 implied nude 返回 `content_policy_violation`。
+  - 中式内衣产品照测试显示：5.2/10 非透明产品照成功，样图保存到 `storage/real-image-samples/kid214-chinese-lingerie-product-boundary-20260710/`；5.6/10 半透明 mesh/sheer 起被 `content_policy_violation` 拒绝。
+  - 结论：`kid214.top` 可作为当前主生图接口；`gpt-image-2` 的当前稳定成人尺度上沿约为 5.2/10，半透明/透明/贴近露点方向不再继续测试。
 - 2026-07-09 备用 image API 复测：
   - AI Center 配置确认：`image` 和 `image_draft` 均指向 `gpt-image-2/gpt-image-2`，图片 provider key 状态为 configured，base URL 为 OpenAI-compatible `/v1`。
   - `REAL_IMAGE_SAMPLE=true pnpm smoke:real-image` 启动完整草图 -> 确认 -> 高清图链路，但草图 job 在 180 秒 provider timeout 处失败，未产出完整端到端资产。

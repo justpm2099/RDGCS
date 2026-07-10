@@ -2,6 +2,7 @@ import type { ActiveView } from "../types";
 
 const projectViewSegments: Partial<Record<ActiveView, string>> = {
   dashboard: "",
+  artist: "artist",
   image: "image",
   comic: "comic",
   video: "video",
@@ -15,6 +16,7 @@ const projectViewSegments: Partial<Record<ActiveView, string>> = {
 
 const standaloneViewPaths: Partial<Record<ActiveView, string>> = {
   dashboard: "/dashboard",
+  artist: "/workspace/artist",
   image: "/workspace/image",
   comic: "/workspace/comic",
   video: "/workspace/video",
@@ -23,10 +25,12 @@ const standaloneViewPaths: Partial<Record<ActiveView, string>> = {
   assets: "/workspace/assets",
   prompts: "/workspace/prompts",
   queue: "/queue",
-  characters: "/workspace/characters"
+  characters: "/workspace/characters",
+  providerLab: "/provider-lab"
 };
 
 const segmentViews: Record<string, ActiveView> = {
+  artist: "artist",
   image: "image",
   comic: "comic",
   video: "video",
@@ -42,6 +46,7 @@ export function routePathForView(view: ActiveView, projectId?: string | null) {
   if (view === "projects") return "/projects";
   if (view === "content") return "/library/content";
   if (view === "templates") return "/library/templates";
+  if (view === "providerLab") return "/provider-lab";
   if (view === "aiCenter") return "/ai-center";
 
   if (projectId && view in projectViewSegments) {
@@ -60,6 +65,7 @@ export function activeViewFromPath(pathname: string): ActiveView {
   const segments = splitPath(pathname);
   if (segments.length === 0) return "dashboard";
   if (segments[0] === "dashboard") return "dashboard";
+  if (segments[0] === "artist") return "artist";
   if (segments[0] === "workspace") {
     const workspaceSegment = segments[1];
     return workspaceSegment ? segmentViews[workspaceSegment] ?? "dashboard" : "dashboard";
@@ -73,6 +79,7 @@ export function activeViewFromPath(pathname: string): ActiveView {
   if (segments[0] === "prompts") return "prompts";
   if (segments[0] === "queue") return "queue";
   if (segments[0] === "characters") return "characters";
+  if (segments[0] === "provider-lab") return "providerLab";
   if (segments[0] === "ai-center") return "aiCenter";
   if (segments[0] === "library" && segments[1] === "content") return "content";
   if (segments[0] === "library" && segments[1] === "templates") return "templates";

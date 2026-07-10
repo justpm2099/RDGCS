@@ -27,6 +27,7 @@ RDGCS 图片生成遵循 `docs/product/生图规则.md`：
 
 - 产品硬边界：禁止生殖器明确暴露；禁止幼龄化、未成年人或疑似未成年人参与任何性化表达。
 - 硬边界之外，不额外设置比当前生图平台/provider 更严格的默认创作边界。
+- 当前 `gpt-image-2` provider 的 2026-07-10 实测边界已记录在 `docs/product/生图规则.md`：主接口为 `http://kid214.top/v1`，稳定成人尺度上沿约为 5.2/10，半透明/透明/贴近露点方向会触发拒绝或超时，不再继续色情尺度探测。
 - “性感”“暴露”“风尘感”“情色气质”等词不自动等同于色情或违规，应回到创作背景、人物年龄、主体性、镜头尺度和 provider 返回中判断。
 - provider 拒绝、超时或内容策略错误应记录到任务和反馈链路，作为 prompt 调整依据，不自动等同于作品主题不成立。
 - provider 明确内容策略拒绝或系统拦截时，任务应暂停为失败状态，不自动重试，不自动改写为偏离 brief 的安全替代图；必须等待用户确认新的表达方向。
@@ -70,11 +71,11 @@ AI_INTENT_TIMEOUT_SECONDS=25
 AI_INTENT_CACHE_TTL_SECONDS=3600
 AI_INTENT_FALLBACK_ON_TIMEOUT=true
 AI_INTENT_FALLBACK_TO_MOCK=false
-GPT_IMAGE_2_BASE_URL=https://apexapi.roixw.com
+GPT_IMAGE_2_BASE_URL=http://kid214.top
 GPT_IMAGE_2_MODEL=gpt-image-2
 GPT_IMAGE_2_TEXT_MODEL=
 GPT_IMAGE_2_SIZE=1024x1024
-GPT_IMAGE_2_QUALITY=high
+GPT_IMAGE_2_QUALITY=auto
 GPT_IMAGE_2_TIMEOUT_SECONDS=180
 OPENAI_IMAGE_DRAFT_SIZE=1024x1024
 OPENAI_IMAGE_DRAFT_QUALITY=low

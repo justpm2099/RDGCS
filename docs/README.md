@@ -16,6 +16,8 @@
 - `tasks/素材内容库增强任务拆解.md`：素材内容库增强任务。
 - `tasks/创作定位与细节矩阵任务拆解.md`：Creative Profile 与 Detail Matrix 任务。
 - `tasks/Creative OS 优化任务拆解.md`：Creative Graph、Evaluation Agent、Version Intelligence 优化任务。
+- `tasks/AI艺术家协作工作台任务拆解.md`：AI 艺术家 Chatbox、动态工作流、创意资产再执行和 Provider Lab 任务。
+- `tasks/ComfyUI工作流模式接入评估与任务拆解.md`：ComfyUI workflow provider 候选接入评估，当前暂缓执行。
 
 ## UI
 

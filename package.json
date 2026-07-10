@@ -28,6 +28,7 @@
     "smoke:comic-screenshot": "node scripts/smoke/comic-page-screenshot.mjs",
     "smoke:real-image": "node scripts/smoke/real-image-sample.mjs",
     "smoke:real-comic": "node scripts/smoke/real-comic-sample.mjs",
+    "validation:ai-artist-loop": "node scripts/smoke/ai-artist-loop-validation.mjs",
     "validation:four-seasons": "node scripts/smoke/four-seasons-validation.mjs",
     "validation:four-seasons-profile": "node scripts/smoke/four-seasons-profile-validation.mjs",
     "maintenance:purge-deleted-assets": "node scripts/maintenance/purge-deleted-assets.mjs",
