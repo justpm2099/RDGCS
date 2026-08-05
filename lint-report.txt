@@ -1,0 +1,13 @@
+
+> rdgcs@0.1.0 lint /home/z/Desktop/RDGCS
+> pnpm -r lint
+
+Scope: 4 of 5 workspace projects
+packages/core lint$ tsc -p tsconfig.json --noEmit
+packages/core lint: Done
+apps/web lint$ tsc -p tsconfig.json --noEmit
+packages/model-adapters lint$ tsc -p tsconfig.json --noEmit
+packages/model-adapters lint: Done
+apps/web lint: Done
+apps/api lint$ tsc -p tsconfig.json --noEmit
+apps/api lint: Done

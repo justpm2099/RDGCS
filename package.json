@@ -6,7 +6,7 @@
   "packageManager": "pnpm@9.15.0",
   "scripts": {
     "dev": "pnpm --parallel --filter @rdgcs/api --filter @rdgcs/web dev",
-    "dev:local": "pnpm dev:infra && (pnpm dev:api & pnpm dev:web & pnpm dev:worker & wait)",
+    "dev:local": "pnpm dev:infra && (pnpm dev:api && pnpm dev:web && pnpm dev:worker && wait)",
     "dev:lan": "LAN_ACCESS=true API_HOST=0.0.0.0 WEB_HOST=0.0.0.0 pnpm dev:local",
     "dev:infra": "docker compose -f infra/docker-compose.yml up -d postgres minio",
     "dev:infra:stop": "docker compose -f infra/docker-compose.yml stop postgres minio",
@@ -22,7 +22,9 @@
     "compose:logs": "docker compose -f infra/docker-compose.yml --profile app --profile agent logs -f",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "lint": "pnpm -r lint",
+    "lint": "eslint . --ext .ts,.tsx",
+    "test": "vitest",
+    "depcheck": "depcheck",
     "smoke:ui": "node scripts/smoke/chrome-ui-smoke.mjs",
     "smoke:api": "node scripts/smoke/api-mock-smoke.mjs",
     "smoke:comic-screenshot": "node scripts/smoke/comic-page-screenshot.mjs",
@@ -34,5 +36,23 @@
     "maintenance:purge-deleted-assets": "node scripts/maintenance/purge-deleted-assets.mjs",
     "maintenance:cleanup-smoke-pending": "node scripts/maintenance/cleanup-smoke-pending.mjs",
     "smoke": "pnpm smoke:ui && pnpm smoke:api"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "eslint-plugin-import": "^2.29.1",
+    "eslint-plugin-jsx-a11y": "^6.9.0",
+    "eslint-plugin-react": "^7.34.2",
+    "eslint-plugin-react-hooks": "^4.6.0",
+    "vitest": "^2.0.0",
+    "@vitest/ui": "^2.0.0",
+    "depcheck": "^1.4.7"
+  },
+  "overrides": {
+    "@hono/node-server": "^2.0.5",
+    "react-router": "^8.3.0",
+    "postcss": "^8.5.23",
+    "hono": "^4.12.34"
   }
 }
