@@ -1,0 +1,3 @@
+[submodule "packages/asop"]
+	path = packages/asop
+	url = https://github.com/justpm2099/ASOP.git

@@ -13,6 +13,8 @@ export type QuestionOption = {
   label: string;
   value: string;
   description?: string;
+  subtitle?: string;
+  imageUrl?: string;
   tags?: string[];
   mapsTo?: Record<string, unknown>;
   metadata?: Record<string, unknown>;

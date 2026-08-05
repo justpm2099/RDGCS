@@ -19,6 +19,13 @@ export function SidebarNav(props: {
   aiConfig: AiCenterConfigDto | null;
 }) {
   const imageRoute = props.aiConfig?.runtime.routes.image;
+  const [collapsedGroupIds, setCollapsedGroupIds] = useState<string[]>([]);
+
+  function toggleGroup(groupId: string) {
+    setCollapsedGroupIds((current) =>
+      current.includes(groupId) ? current.filter((id) => id !== groupId) : [...current, groupId]
+    );
+  }
 
   return (
     <div className="sidebar-shell">
@@ -27,29 +34,49 @@ export function SidebarNav(props: {
         <strong>创作意图编译器</strong>
       </div>
       <nav className="sidebar-nav" aria-label="主导航">
-        {navGroups.map((group) => (
-          <div className="sidebar-nav-group" key={group.id}>
-            <span className="sidebar-nav-group-title">{group.label}</span>
-            <div className="sidebar-nav-group-items">
-              {group.items.map((item) => (
-                <button
-                  key={item.id}
-                  className={item.id === props.activeView ? "active" : ""}
-                  type="button"
-                  onClick={() => props.onChange(item.id)}
-                >
-                  <span>{item.label}</span>
-                  <small>{item.description}</small>
-                </button>
-              ))}
+        {navGroups.map((group) => {
+          const isCollapsed = collapsedGroupIds.includes(group.id);
+          return (
+            <div className={`sidebar-nav-group ${isCollapsed ? "collapsed" : ""}`} key={group.id}>
+              <button
+                className="sidebar-nav-group-title-btn"
+                type="button"
+                onClick={() => toggleGroup(group.id)}
+              >
+                <span>{group.label}</span>
+                <span className="group-toggle-arrow">{isCollapsed ? "▶" : "▼"}</span>
+              </button>
+              {!isCollapsed ? (
+                <div className="sidebar-nav-group-items">
+                  {group.items.map((item) => (
+                    <button
+                      key={item.id}
+                      className={item.id === props.activeView ? "active" : ""}
+                      type="button"
+                      onClick={() => props.onChange(item.id)}
+                    >
+                      <span>{item.icon ? `${item.icon} ` : ""}{item.label}</span>
+                      <small>{item.description}</small>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </nav>
-      <div className="sidebar-status">
-        <span>AI Center</span>
+      <button
+        className="sidebar-status"
+        type="button"
+        onClick={() => props.onChange("aiCenter")}
+        title="点击查看 AI Center 模型配置与状态"
+      >
+        <div className="sidebar-status-head">
+          <span>主生图路由</span>
+          <small>配置 ➔</small>
+        </div>
         <strong>{imageRoute ? `${imageRoute.providerKey} / ${imageRoute.modelKey}` : "未配置"}</strong>
-      </div>
+      </button>
     </div>
   );
 }
@@ -65,14 +92,34 @@ export function TopToolbar(props: {
     lastCheckedAt: string | null;
     onRetry: () => void;
   };
+  agentLaneStatus?: {
+    active: boolean;
+    lastAction?: string;
+    versionCount?: number;
+  };
 }) {
   return (
     <div className="toolbar-shell">
-      <div className="toolbar-title">
-        <h1>{props.title}</h1>
-        <span>{props.description}</span>
+      <div className="toolbar-left">
+        <span className="toolbar-breadcrumb">
+          工作台 ➔ <strong className="current-view-name">{props.title}</strong>
+        </span>
       </div>
-      <div className="toolbar-context">
+      <div className="toolbar-right">
+        <div className="toolbar-agent-badge" title="AI Agent 双车道状态：协同中">
+          <span className="agent-dot">🤖</span>
+          <span className="agent-text">AI 车道: 就绪</span>
+          {props.agentLaneStatus?.versionCount ? (
+            <span className="version-pill" title="软删除与快照版本历史记录">
+              v{props.agentLaneStatus.versionCount} 历史快照
+            </span>
+          ) : null}
+        </div>
+        <div className="toolbar-project-tag" title="当前活跃项目上下文">
+          <span className="proj-icon">📁</span>
+          <span className="proj-title">{props.project?.title ?? "未创建项目"}</span>
+          {props.project ? <span className="proj-type">{props.project.type}</span> : null}
+        </div>
         {props.apiHealth ? (
           <button
             className={`toolbar-health ${props.apiHealth.status}`}
@@ -83,8 +130,6 @@ export function TopToolbar(props: {
             {props.apiHealth.label}
           </button>
         ) : null}
-        <span>{props.project?.title ?? "未创建项目"}</span>
-        <small>{props.status}</small>
       </div>
     </div>
   );

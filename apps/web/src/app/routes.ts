@@ -48,6 +48,7 @@ export function routePathForView(view: ActiveView, projectId?: string | null) {
   if (view === "templates") return "/library/templates";
   if (view === "providerLab") return "/provider-lab";
   if (view === "aiCenter") return "/ai-center";
+  if (view === "agentHub") return "/agent-hub";
 
   if (projectId && view in projectViewSegments) {
     const segment = projectViewSegments[view];
@@ -81,6 +82,7 @@ export function activeViewFromPath(pathname: string): ActiveView {
   if (segments[0] === "characters") return "characters";
   if (segments[0] === "provider-lab") return "providerLab";
   if (segments[0] === "ai-center") return "aiCenter";
+  if (segments[0] === "agent-hub") return "agentHub";
   if (segments[0] === "library" && segments[1] === "content") return "content";
   if (segments[0] === "library" && segments[1] === "templates") return "templates";
   if (segments[0] === "projects") {

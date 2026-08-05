@@ -1,5 +1,6 @@
 import type { ActiveView, WorkbenchViewProps } from "../types";
 import {
+  AgentProtocolHubView,
   AiCenterView,
   ArtistWorkbenchView,
   AssetLibraryView,
@@ -45,6 +46,8 @@ export function WorkbenchRouter(props: { activeView: ActiveView; viewProps: Work
       return <GenerationQueueView {...props.viewProps} />;
     case "aiCenter":
       return <AiCenterView {...props.viewProps} />;
+    case "agentHub":
+      return <AgentProtocolHubView {...props.viewProps} />;
     case "characters":
       return <CharacterLibraryView {...props.viewProps} />;
     case "templates":

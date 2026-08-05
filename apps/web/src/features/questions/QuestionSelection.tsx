@@ -98,14 +98,23 @@ export function QuestionSelection(props: QuestionSelectionProps) {
                 const selected = selectedOptionKeys.includes(option.optionKey);
                 return (
                   <button
-                    className={`question-selection-option artist-choice-option ${selected ? "selected" : ""}`}
+                    className={`question-selection-option artist-choice-option ${option.imageUrl ? "has-image-preset" : ""} ${selected ? "selected" : ""}`}
                     key={option.optionKey}
                     type="button"
                     onClick={() => chooseOption(option)}
                     disabled={props.disabled}
                   >
-                    <strong>{option.label}</strong>
-                    {option.description ? <span>{option.description}</span> : null}
+                    {option.imageUrl ? (
+                      <div className="preset-card-image-wrap">
+                        <img src={option.imageUrl} alt={option.label} className="preset-card-image" />
+                        {selected ? <span className="preset-card-badge">✓ 已选</span> : null}
+                      </div>
+                    ) : null}
+                    <div className="preset-card-content">
+                      <strong>{option.label}</strong>
+                      {option.subtitle ? <em className="preset-card-subtitle">{option.subtitle}</em> : null}
+                      {option.description ? <span>{option.description}</span> : null}
+                    </div>
                   </button>
                 );
               })}

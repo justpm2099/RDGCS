@@ -143,34 +143,34 @@ export function DashboardView(props: WorkbenchViewProps) {
             </>
           }
         />
-        <div className="dashboard-metrics">
+        <div className="dashboard-metrics dashboard-metrics-redesign">
           <MetricCard
-            label="项目"
+            label="项目状态"
             value={props.project ? props.project.type : "未创建"}
             detail={props.project?.title ?? "等待创建或打开最近项目"}
           />
           <MetricCard
-            label="标签"
+            label="标签分析"
             value={props.tagSet?.confirmedByUser ? "已确认" : props.analysis ? "待确认" : "未解析"}
             detail={props.tagSet ? `${Object.keys(props.tagSet.tags).length} 个字段` : props.analysis?.intent_summary ?? "-"}
           />
           <MetricCard
-            label="Prompt"
+            label="Prompt 版本"
             value={props.promptArtifact ? `v${props.promptArtifact.version}` : "未编译"}
             detail={props.promptArtifact?.title ?? `${props.promptHistory.length} 个历史版本`}
           />
           <MetricCard
-            label="资产"
+            label="已有资产"
             value={String(props.assetGallery.length)}
             detail={recentAssets[0] ? `最新 ${formatDateTime(recentAssets[0].createdAt)}` : "暂无资产"}
           />
           <MetricCard
-            label="队列"
+            label="并发队列"
             value={String(props.queueSummary?.activeJobs ?? props.activeJobCount)}
             detail={props.queueSummary ? `失败率 ${Math.round(props.queueSummary.failureRate * 100)}%` : "暂无队列摘要"}
           />
           <MetricCard
-            label="全局失败率"
+            label="全局健康度"
             value={observability ? formatPercent(observability.failureRate) : "-"}
             detail={observabilityStatus}
           />

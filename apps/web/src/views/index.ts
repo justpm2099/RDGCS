@@ -1,3 +1,4 @@
+export { AgentProtocolHubView } from "./AgentProtocolHubView";
 export { AiCenterView } from "./AiCenterView";
 export { ArtistWorkbenchView } from "./ArtistWorkbenchView";
 export { AssetLibraryView } from "./AssetLibraryView";

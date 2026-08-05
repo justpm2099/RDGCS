@@ -637,7 +637,8 @@ export type ActiveView =
   | "templates"
   | "content"
   | "providerLab"
-  | "aiCenter";
+  | "aiCenter"
+  | "agentHub";
 
 export type ActiveModal = "project" | "intent" | null;
 
@@ -645,6 +646,7 @@ export type NavItem = {
   id: ActiveView;
   label: string;
   description: string;
+  icon?: string;
 };
 
 export type NavGroup = {
@@ -803,40 +805,41 @@ export const navGroups: NavGroup[] = [
     id: "start",
     label: "起点",
     items: [
-      { id: "dashboard", label: "工作台", description: "项目概览和下一步" },
-      { id: "projects", label: "项目库", description: "创建、打开和编辑项目" },
-      { id: "artist", label: "AI 艺术家", description: "对话协商和创作包" }
+      { id: "dashboard", label: "工作台", description: "项目概览和下一步", icon: "🏠" },
+      { id: "projects", label: "项目库", description: "创建、打开和编辑项目", icon: "📁" },
+      { id: "artist", label: "AI 艺术家", description: "对话协商和创作包", icon: "🎨" }
     ]
   },
   {
     id: "creation",
     label: "创作流程",
     items: [
-      { id: "image", label: "图片生成", description: "标签、Prompt、草图到高清" },
-      { id: "comic", label: "漫画套图", description: "Storyboard 和 batch 资产" },
-      { id: "video", label: "视频镜头", description: "Video Prompt Pack 编辑" },
-      { id: "shortDrama", label: "短剧拆解", description: "Production Bible" }
+      { id: "image", label: "图片生成", description: "标签、Prompt、草图到高清", icon: "🖼️" },
+      { id: "comic", label: "漫画套图", description: "Storyboard 和 batch 资产", icon: "📚" },
+      { id: "video", label: "视频镜头", description: "Video Prompt Pack 编辑", icon: "🎬" },
+      { id: "shortDrama", label: "短剧拆解", description: "Production Bible", icon: "🎭" }
     ]
   },
   {
     id: "production",
     label: "生产管理",
     items: [
-      { id: "draftbox", label: "草稿箱", description: "所有生成图片和候选草图" },
-      { id: "assets", label: "资产库", description: "图片、视频、收藏、归档" },
-      { id: "prompts", label: "Prompt 版本", description: "历史、对比、回滚" },
-      { id: "queue", label: "任务列表", description: "Job、Batch、重试和结果" }
+      { id: "draftbox", label: "草稿箱", description: "所有生成图片和候选草图", icon: "📥" },
+      { id: "assets", label: "资产库", description: "图片、视频、收藏、归档", icon: "📦" },
+      { id: "prompts", label: "Prompt 版本", description: "历史、对比、回滚", icon: "📜" },
+      { id: "queue", label: "任务列表", description: "Job、Batch、重试和结果", icon: "⚡" }
     ]
   },
   {
     id: "reuse",
     label: "资源与配置",
     items: [
-      { id: "characters", label: "角色库", description: "角色设定复用" },
-      { id: "content", label: "素材库", description: "场景、服装、镜头等" },
-      { id: "templates", label: "模板库", description: "标签和提示词模板" },
-      { id: "providerLab", label: "Provider Lab", description: "模型实验和边界记录" },
-      { id: "aiCenter", label: "AI Center", description: "模型配置和状态" }
+      { id: "characters", label: "角色库", description: "角色设定复用", icon: "👤" },
+      { id: "content", label: "素材库", description: "场景、服装、镜头等", icon: "🧱" },
+      { id: "templates", label: "模板库", description: "标签和提示词模板", icon: "📋" },
+      { id: "providerLab", label: "Provider Lab", description: "模型实验和边界记录", icon: "🧪" },
+      { id: "aiCenter", label: "AI Center", description: "模型配置和状态", icon: "⚙️" },
+      { id: "agentHub", label: "Agent 中心", description: "双车道与 MCP 状态诊断", icon: "🤖" }
     ]
   }
 ];

@@ -16,6 +16,7 @@ type LabRecord = {
   status: "completed" | "failed" | "queued";
   latencyMs: number;
   message: string;
+  rating?: number;
   testKind?: string;
   sampleRef?: string;
   createdAt: string;
@@ -150,6 +151,12 @@ export function ProviderLabView(props: WorkbenchViewProps) {
     setComparisonRouteKeys((current) =>
       current.includes(key) ? current.filter((item) => item !== key) : [...current, key]
     );
+  }
+
+  function rateRecord(recordId: string, rating: number) {
+    const updated = records.map((rec) => (rec.id === recordId ? { ...rec, rating } : rec));
+    setRecords(updated);
+    saveRecords(updated);
   }
 
   return (
@@ -299,6 +306,19 @@ export function ProviderLabView(props: WorkbenchViewProps) {
                   {record.sampleRef ? <span>{record.sampleRef}</span> : null}
                 </div>
                 <small>{record.message}</small>
+                <div className="provider-record-rating-bar">
+                  <span>评分:</span>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      className={`star-btn ${(record.rating ?? 0) >= star ? "active" : ""}`}
+                      type="button"
+                      onClick={() => rateRecord(record.id, star)}
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
               </article>
             ))}
           </div>
@@ -485,6 +505,14 @@ function readRecords() {
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
+  }
+}
+
+function saveRecords(records: LabRecord[]) {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(records));
+  } catch {
+    // ignore local storage errors
   }
 }
 

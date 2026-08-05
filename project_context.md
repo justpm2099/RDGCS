@@ -1,6 +1,6 @@
 # RDGCS Project Context
 
-更新时间：2026-07-11
+更新时间：2026-08-05
 
 用途：这是 RDGCS 的主项目记忆与开发进度交接文件。后续每次继续开发前，优先读取本文件，再读取 `README.md`、`docs/README.md`、`docs/tasks/待开发任务列表.md` 和当前打开任务相关代码。
 
@@ -248,6 +248,28 @@ AI_IMAGE_GENERATION_MOCK=true pnpm worker:once
   - `apps/web/src/features/comic`：漫画 batch 表单、storyboard 编辑、batch/panel 资产分组。
   - `apps/web/src/features/prompts`：Prompt 版本列表、对比、回滚入口。
   - `apps/web/src/features/queue`：batch 进度、job 队列。
+
+### 4.10 全局 UI/UX 高密度重构与 Human + AI 双车道架构 (Dual-Engine Architecture)
+
+2026-08-05 已完成：
+
+1. **Top Toolbar 顶部常驻控制条重构与去重**：
+   - 彻底消灭了顶部栏与页面内重复渲染大字标题（如“草稿箱”+“草稿箱”）的尴尬。
+   - 顶部栏升级为单行 42px 精细常驻条：左侧展示 `工作台 ➔ 当前页面` 面包屑路由，右侧展示 `📁 当前项目` 上下文芯片、`🤖 AI 车道` 状态徽章与 `API 正常` 健康度徽章。为页面额外释放 26px+ 黄金高度。
+2. **1080P & 笔记本屏幕高密度响应式**：
+   - 压缩面板内边距 (`12px 14px`)、间距 (`8px`) 与控件高度 (`input`/`select` 32px)。
+   - 适配 13-21 寸显示器与 1080P 分辨率下的高密度视觉体验。
+3. **AI Center 4 大模块与 SubTab 数据表格重构 (试点标杆)**：
+   - 接入真实后端 PostgreSQL 及 API (`http://127.0.0.1:21187/api/ai-center/config`) 数据渲染。
+   - 引入 3 大 SubTabs (`🔀 业务路由映射`, `🔌 供应商与密钥`, `💰 节点成本与计费`)，使用高密度 `.ai-data-table` 结构化表格替换原本散乱的大卡片。
+4. **Human + AI 双车道架构 (Dual-Engine Architecture)**：
+   - **底层契约**：Core 表扩展 `deleted_at` (防硬删除软删除), `version` (版本控制), `lane` ('human' | 'agent' 双车道隔离)。
+   - **自愈诊断探针**：提供 `POST /api/agent/v1/ping-check` 秒级通畅度检查与 300s 超时防护墙，提供 `POST /api/agent/v1/validate-pipeline` 10 节点步进探针与故障路段精确定位。
+   - **Agent Gateway & Manifest**：提供 `GET /api/agent/v1/manifest` 导出动态 MCP 工具清单（车道防分叉），提供 `POST /api/agent/v1/projects/submit` Agent 高阶提交大接口。
+   - **通用跨项目落地指南**：发布 `docs/architecture/通用Human_AI双车道架构跨项目落地与设计指南.md`。
+5. **双车道 Agent 中心 (Agent Protocol Hub) 控制台上线**：
+   - 侧边栏“资源与配置”分组新增 `🤖 Agent 中心` 导航菜单 (`/agent-hub`)。
+   - 视图采用试点标杆 UI/UX 规范，提供 4 大状态 Tile、`🩺 探针自愈与 10 节点诊断`、`📦 MCP 契约与工具清单` 以及 `📜 Agent 提交与快照审计` 交互控制台。
   - 已删除旧 `apps/web/src/views/panels.tsx`，view 层只组合 feature。
 - 已完成第二轮前端 action 模块化：
   - `apps/web/src/features/image/useImageActions.ts`：标签保存/确认、图片 Prompt 编译、草图/高清生成、草图派生高清 Prompt。

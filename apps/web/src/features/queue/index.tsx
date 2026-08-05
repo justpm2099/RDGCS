@@ -175,35 +175,55 @@ export function JobQueuePanel(props: JobQueuePanelProps) {
         }
       />
       {jobItems.length > 0 ? (
-        <div className="job-list">
-          {jobItems.map((item) => (
-            <div key={item.job.id} className={`job-item ${item.job.status}`}>
-              <div>
-                <strong>
-                  <StatusBadge status={item.job.status} label={item.statusLabel} />
-                </strong>
-                <span>{item.routeLabel}</span>
-                <small>{item.detailLabel}</small>
-                {item.errorMessage ? <small className="error-text">{item.errorMessage}</small> : null}
-              </div>
-              <div className="job-actions">
-                <Button onClick={() => void openJobDetail(item.job.id)} disabled={props.loading}>
-                  详情
-                </Button>
-                {item.canCancel ? (
-                  <Button onClick={() => props.onCancelJob(item.job.id)} disabled={props.loading}>
-                    取消
-                  </Button>
-                ) : null}
-                {item.canRetry ? (
-                  <Button onClick={() => props.onRetryJob(item.job.id)} disabled={props.loading}>
-                    重试
-                  </Button>
-                ) : null}
-                {item.completedAssetLabel ? <span>{item.completedAssetLabel}</span> : null}
-              </div>
-            </div>
-          ))}
+        <div className="ai-table-wrap">
+          <table className="ai-data-table queue-data-table">
+            <thead>
+              <tr>
+                <th>状态</th>
+                <th>路由 / 模型</th>
+                <th>任务详情摘要</th>
+                <th>耗时与节点</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {jobItems.map((item) => (
+                <tr key={item.job.id} className={`job-row ${item.job.status}`}>
+                  <td>
+                    <StatusBadge status={item.job.status} label={item.statusLabel} />
+                  </td>
+                  <td>
+                    <strong style={{ display: "block" }}>{item.routeLabel}</strong>
+                    <code style={{ fontSize: "11px" }}>{item.job.modelKey ?? "default"}</code>
+                  </td>
+                  <td>
+                    <span className="param-summary">{item.detailLabel}</span>
+                    {item.errorMessage ? <small className="error-text" style={{ display: "block", color: "var(--color-error)" }}>{item.errorMessage}</small> : null}
+                  </td>
+                  <td>
+                    <small>{item.completedAssetLabel || formatDateTime(item.job.createdAt)}</small>
+                  </td>
+                  <td>
+                    <div className="job-actions">
+                      <Button onClick={() => void openJobDetail(item.job.id)} disabled={props.loading}>
+                        详情
+                      </Button>
+                      {item.canCancel ? (
+                        <Button onClick={() => props.onCancelJob(item.job.id)} disabled={props.loading}>
+                          取消
+                        </Button>
+                      ) : null}
+                      {item.canRetry ? (
+                        <Button onClick={() => props.onRetryJob(item.job.id)} disabled={props.loading}>
+                          重试
+                        </Button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : (
         <EmptyState title="暂无生成任务" description="生成草图、高清图或漫画 batch 后会创建队列任务。" />

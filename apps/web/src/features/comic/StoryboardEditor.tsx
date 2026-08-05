@@ -13,12 +13,40 @@ export function StoryboardEditor(input: {
   const selectedPanel = props.comicStoryboard.find((panel) => panel.panelId === selectedPanelId) ?? null;
   const sequenceIssue = useMemo(() => getSequenceIssue(props.comicStoryboard), [props.comicStoryboard]);
 
+  const charName = props.comicCharacterName;
+  const charHair = props.comicCharacterHairstyle;
+  const charFace = props.comicCharacterFacialFeatures;
+  const hasCharacterLock = Boolean(charName || charHair || charFace);
+
+  function syncCharacterTagToAllPanels() {
+    const tag = [charName, charHair, charFace].filter(Boolean).join(", ");
+    if (!tag) return;
+    props.comicStoryboard.forEach((panel) => {
+      const currentExtra = panel.extraPrompt ?? "";
+      if (!currentExtra.includes(tag)) {
+        props.actions.updateComicPanel(panel.panelId, "extraPrompt", currentExtra ? `${currentExtra}, ${tag}` : tag);
+      }
+    });
+  }
+
   function closeDrawer() {
     setSelectedPanelId(null);
   }
 
   return (
     <div className="storyboard-list">
+      {hasCharacterLock ? (
+        <div className="continuity-guardian-banner">
+          <div className="continuity-info">
+            <strong>🛡️ Continuity Guardian (防漂移检查器)</strong>
+            <span>已绑定角色: {charName || "项目角色"} {charHair ? `| 发型: ${charHair}` : ""}</span>
+          </div>
+          <Button variant="secondary" onClick={syncCharacterTagToAllPanels} disabled={props.loading}>
+            一键同步角色外貌到所有分镜 Prompt
+          </Button>
+        </div>
+      ) : null}
+
       <div className="storyboard-toolbar">
         <div className="storyboard-toolbar-copy">
           <span>{props.comicStoryboard.length} 格分镜</span>

@@ -10,6 +10,7 @@ export async function ensureDatabaseSchema() {
   await ensureCreativeGraphSchema();
   await ensureEvaluationReportsSchema();
   await ensureImprovementPlansSchema();
+  await ensureDualEngineSoftDeleteSchema();
 }
 
 async function ensureAssetStatusSchema() {
@@ -416,4 +417,18 @@ async function ensureImprovementPlansSchema() {
   await query("create index if not exists idx_improvement_plans_asset_id on improvement_plans(asset_id)");
   await query("create index if not exists idx_improvement_plans_prompt_artifact_id on improvement_plans(prompt_artifact_id)");
   await query("create index if not exists idx_improvement_plans_status on improvement_plans(status)");
+}
+
+async function ensureDualEngineSoftDeleteSchema() {
+  const tables = ["projects", "prompt_artifacts", "generation_jobs", "assets", "characters", "content_items"];
+  for (const table of tables) {
+    await query(`
+      alter table ${table}
+        add column if not exists deleted_at timestamptz default null,
+        add column if not exists version integer not null default 1,
+        add column if not exists lane text not null default 'human'
+    `);
+    await query(`create index if not exists idx_${table}_deleted_at on ${table}(deleted_at)`);
+    await query(`create index if not exists idx_${table}_lane on ${table}(lane)`);
+  }
 }
